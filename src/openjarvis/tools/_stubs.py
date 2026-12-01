@@ -408,16 +408,35 @@ class ToolExecutor:
         # even if a tool's ToolSpec forgot to set requires_confirmation.
         # Server/non-TTY execution has no human callback and therefore fails closed.
         sensitive_names = {
-            "apply_patch", "browser_click", "browser_navigate", "browser_type", "channel_send",
-            "code_interpreter", "code_interpreter_docker", "db_query",
-            "docker_shell_exec", "file_write", "git_commit", "gmail_forward",
-            "gmail_modify", "gmail_reply", "gmail_send", "gmail_trash", "http_request",
-            "image_generate", "schedule_task", "cancel_scheduled_task",
-            "shell_exec", "execute_pending_actions",
+            "apply_patch",
+            "browser_click",
+            "browser_navigate",
+            "browser_type",
+            "channel_send",
+            "code_interpreter",
+            "code_interpreter_docker",
+            "db_query",
+            "docker_shell_exec",
+            "file_write",
+            "git_commit",
+            "gmail_forward",
+            "gmail_modify",
+            "gmail_reply",
+            "gmail_send",
+            "gmail_trash",
+            "http_request",
+            "image_generate",
+            "schedule_task",
+            "cancel_scheduled_task",
+            "shell_exec",
+            "execute_pending_actions",
         }
         sensitive_capabilities = {
-            "file:write", "code:execute", "channel:send",
-            "schedule:create", "system:admin",
+            "file:write",
+            "code:execute",
+            "channel:send",
+            "schedule:create",
+            "system:admin",
         }
         is_sensitive = tool.spec.requires_confirmation or tool_call.name in sensitive_names
         is_sensitive = is_sensitive or any(
