@@ -73,7 +73,8 @@ def _start_managed_worker(app_state: Any, target: Any, *, name: str) -> Any:
                 context.run(target)
         except RuntimeError:
             # The shared stop may arrive between thread creation and entry.
-            return
+            if not EMERGENCY_STOP.is_stopped():
+                raise
         finally:
             with lock:
                 workers.discard(thread)
