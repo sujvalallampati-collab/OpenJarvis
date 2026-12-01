@@ -134,7 +134,10 @@ def discover_engines(config: JarvisConfig) -> List[Tuple[str, InferenceEngine]]:
     # irrelevant and the result is identical to the serial version (#263).
     keys = list(EngineRegistry.keys())
     safe_mode = getattr(config, "safe_mode", None)
-    local_only = bool(getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False))
+    local_only = bool(
+        getattr(safe_mode, "enabled", False)
+        and getattr(safe_mode, "local_only", False)
+    )
 
     def _probe(key: str) -> Tuple[str, InferenceEngine] | None:
         try:
@@ -206,7 +209,10 @@ def get_engine(
         return engine.health() and (model is None or engine.can_serve(model))
 
     safe_mode = getattr(config, "safe_mode", None)
-    local_only = bool(getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False))
+    local_only = bool(
+        getattr(safe_mode, "enabled", False)
+        and getattr(safe_mode, "local_only", False)
+    )
 
     if engine_key:
         if not EngineRegistry.contains(engine_key):
