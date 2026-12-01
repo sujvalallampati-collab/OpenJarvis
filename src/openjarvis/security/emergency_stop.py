@@ -34,6 +34,8 @@ class EmergencyStopController:
         self._thread_action = threading.local()
         self._state_path = Path(state_path) if state_path is not None else None
         self._sharing_error = ""
+        self._observed_shared_stopped = False
+        self._watcher_thread: threading.Thread | None = None
 
     def _path(self) -> Path:
         if self._state_path is None:
@@ -75,6 +77,44 @@ class EmergencyStopController:
             except FileNotFoundError:
                 pass
 
+    def _ensure_watcher_locked(self) -> None:
+        if self._watcher_thread is not None and self._watcher_thread.is_alive():
+            return
+        self._watcher_thread = threading.Thread(
+            target=self._watch_shared_stop,
+            name="openjarvis-shared-stop-watch",
+            daemon=True,
+        )
+        self._watcher_thread.start()
+
+    def _watch_shared_stop(self) -> None:
+        while True:
+            callbacks: tuple[Callable[[], int], ...] = ()
+            processes: tuple[Any, ...] = ()
+            with self._lock:
+                shared_reason = self._shared_reason()
+                if shared_reason and not self._observed_shared_stopped:
+                    self._observed_shared_stopped = True
+                    for _, event in self._actions.values():
+                        event.set()
+                    callbacks = tuple(self._cancel_callbacks)
+                    processes = tuple(self._processes.values())
+                elif not shared_reason:
+                    self._observed_shared_stopped = False
+
+                if not self._actions and not self._processes:
+                    self._watcher_thread = None
+                    return
+
+            for callback in callbacks:
+                try:
+                    callback()
+                except Exception:
+                    pass
+            for process in processes:
+                self._terminate_process(process)
+            threading.Event().wait(0.05)
+
     def register_cancel_callback(self, callback: Callable[[], int]) -> None:
         with self._lock:
             if callback not in self._cancel_callbacks:
@@ -94,6 +134,7 @@ class EmergencyStopController:
                 return None
             token_id = uuid.uuid4().hex
             self._actions[token_id] = (str(label)[:120], threading.Event())
+            self._ensure_watcher_locked()
             return token_id
 
     def unregister_running_action(self, token_id: str) -> None:
@@ -139,6 +180,7 @@ class EmergencyStopController:
             process = subprocess.Popen(*args, **kwargs)
             process_id = uuid.uuid4().hex
             self._processes[process_id] = process
+            self._ensure_watcher_locked()
             return process, process_id
 
     def unregister_process(self, process_id: str) -> None:
@@ -184,10 +226,12 @@ class EmergencyStopController:
             self._local_stopped = False
             try:
                 self._write_shared_stop(self._reason)
+                self._observed_shared_stopped = True
             except Exception as exc:
                 # Local execution stays stopped even if shared storage failed.
                 self._local_stopped = True
                 self._sharing_error = str(exc)[:200]
+                self._observed_shared_stopped = True
             for _, event in self._actions.values():
                 event.set()
             callbacks = tuple(self._cancel_callbacks)
@@ -220,6 +264,7 @@ class EmergencyStopController:
                 self._sharing_error = ""
                 self._local_stopped = False
                 self._reason = ""
+                self._observed_shared_stopped = False
             except Exception as exc:
                 self._sharing_error = str(exc)[:200]
                 self._local_stopped = True
