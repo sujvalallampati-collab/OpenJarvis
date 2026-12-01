@@ -1,6 +1,10 @@
-# Jarvis Safe Mode — local-first assistant with read-only tools.
-# Copy this file to ~/.openjarvis/config.toml, then create the allowed
-# folder listed below. Do not add API keys or external MCP servers.
+# Jarvis Safe Mode — conservative local-first starter configuration.
+# Copy to ~/.openjarvis/config.toml. This preset intentionally starts with
+# chat and read-only/retrieval tools only. Do not add API keys or MCP servers.
+#
+# IMPORTANT: This preset selects Ollama, but the application still needs a
+# code-level local-engine allowlist before it can guarantee no cloud fallback.
+# Do not connect accounts or enable state-changing tools until that work lands.
 
 [engine]
 default = "ollama"
@@ -25,6 +29,7 @@ enabled = false
 servers = ""
 
 [memory]
+default_backend = "sqlite"
 enabled = true
 backend = "local"
 max_facts = 300
@@ -33,14 +38,11 @@ max_facts = 300
 enabled = true
 profile = "shared"
 mode = "block"
-local_only = true
 allowed_dirs = ["~/Documents/JarvisSafe"]
 
 [security.capabilities]
 enabled = true
 default_deny = true
-# No policy_path: OpenJarvis' shared profile grants only its conservative
-# read/fetch/memory baseline. Write, execution, messaging and admin remain denied.
 
 [server]
 host = "127.0.0.1"
@@ -72,11 +74,6 @@ enabled = false
 
 [agent_manager]
 enabled = false
-
-[learning]
-enabled = false
-auto_update = false
-training_enabled = false
 
 [skills]
 enabled = false
