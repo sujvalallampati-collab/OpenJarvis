@@ -56,11 +56,19 @@ def _start_managed_worker(app_state: Any, target: Any, *, name: str) -> Any:
         workers = set()
         app_state._managed_workers = workers
 
+    from openjarvis.security.emergency_stop import EMERGENCY_STOP
+
+    if EMERGENCY_STOP.is_stopped():
+        raise RuntimeError("Safe Mode emergency stop is active")
+
     thread: threading.Thread
     context = contextvars.copy_context()
 
     def _run() -> None:
         try:
+            # A stop may race with thread startup after the check above.
+            if EMERGENCY_STOP.is_stopped():
+                return
             context.run(target)
         finally:
             with lock:
