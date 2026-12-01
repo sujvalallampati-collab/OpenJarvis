@@ -59,8 +59,8 @@ GOOGLE_ALL_SCOPES: List[str] = [
     "email",
     "profile",
     "https://www.googleapis.com/auth/drive.readonly",
-    # calendar (not .readonly) so the proactive agent can accept/decline events.
-    "https://www.googleapis.com/auth/calendar",
+    # Read-only calendar access in the safe starter profile.
+    "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/contacts.readonly",
     # Read-only Gmail access. Sending, deleting, and modifying messages are
     # intentionally excluded from the safe starter profile.
