@@ -1,72 +1,224 @@
-"""Process-wide emergency stop for OpenJarvis action execution.
+"""Shared emergency stop for OpenJarvis action execution.
 
-Stopping is immediate for new submissions and cancels work that is still queued.
-Python cannot safely terminate a function that is already running in a thread;
-the status therefore reports in-flight work as non-cancellable.
+A durable marker in the OpenJarvis home directory synchronizes CLI and server
+processes. Running Python code cannot be safely force-killed; cooperative
+actions receive a cancellation event. Registered child processes are terminated
+and, if needed, killed. Queued work is cancelled by registered queue callbacks.
 """
-
 from __future__ import annotations
 
+import json
+import os
+import tempfile
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 
 class EmergencyStopController:
-    """Thread-safe stopped/running state shared by every tool executor."""
+    """Thread-safe stop state shared across local OpenJarvis processes."""
 
-    def __init__(self) -> None:
+    def __init__(self, state_path: str | Path | None = None) -> None:
         self._lock = threading.RLock()
-        self._stopped = False
+        self._local_stopped = False
         self._reason = ""
         self._cancel_callbacks: list[Callable[[], int]] = []
+        self._actions: dict[str, tuple[str, threading.Event]] = {}
+        self._processes: dict[str, Any] = {}
+        self._state_path = Path(state_path) if state_path is not None else None
+        self._sharing_error = ""
+
+    def _path(self) -> Path:
+        if self._state_path is None:
+            from openjarvis.core.paths import get_config_dir
+
+            self._state_path = get_config_dir() / "safe-mode.stop"
+        return self._state_path
+
+    def _shared_reason(self) -> str | None:
+        try:
+            payload = json.loads(self._path().read_text(encoding="utf-8"))
+            if isinstance(payload, dict):
+                reason = payload.get("reason")
+                return str(reason)[:200] if reason else "Emergency stop is active"
+            return "Emergency stop is active"
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, TypeError) as exc:
+            # An unreadable marker must fail closed, not silently resume work.
+            self._sharing_error = str(exc)[:200]
+            return "Emergency stop state could not be verified"
+
+    def _write_shared_stop(self, reason: str) -> None:
+        path = self._path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps({"reason": reason, "pid": os.getpid()})
+        fd, temp_name = tempfile.mkstemp(prefix=".safe-mode-stop-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp_name, path)
+            self._sharing_error = ""
+        finally:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
 
     def register_cancel_callback(self, callback: Callable[[], int]) -> None:
         with self._lock:
             if callback not in self._cancel_callbacks:
                 self._cancel_callbacks.append(callback)
 
+    def register_running_action(self, label: str = "action") -> str | None:
+        """Register work and return its cooperative cancellation token ID."""
+        with self._lock:
+            if self.is_stopped():
+                return None
+            token_id = f"{threading.get_ident()}:{id(threading.current_thread())}:{len(self._actions)}"
+            self._actions[token_id] = (str(label)[:120], threading.Event())
+            return token_id
+
+    def cancellation_requested(self, token_id: str) -> bool:
+        with self._lock:
+            entry = self._actions.get(token_id)
+            return entry[1].is_set() if entry else True
+
+    def unregister_running_action(self, token_id: str) -> None:
+        with self._lock:
+            self._actions.pop(token_id, None)
+
+    @contextmanager
+    def action(self, label: str = "action") -> Iterator[threading.Event]:
+        """Run a task with a cooperative cancellation event.
+
+        Callers must check the event around blocking work. The controller does
+        not pretend that Python can safely terminate arbitrary thread code.
+        """
+        token_id = self.register_running_action(label)
+        if token_id is None:
+            raise RuntimeError("Safe Mode emergency stop is active")
+        with self._lock:
+            event = self._actions[token_id][1]
+        try:
+            yield event
+        finally:
+            self.unregister_running_action(token_id)
+
+    def register_process(self, process: Any) -> str:
+        """Track a Popen-like child, terminating it immediately if already stopped."""
+        process_id = f"{id(process)}"
+        with self._lock:
+            self._processes[process_id] = process
+            stopped = self.is_stopped()
+        if stopped:
+            self._terminate_process(process)
+        return process_id
+
+    def unregister_process(self, process_id: str) -> None:
+        with self._lock:
+            self._processes.pop(process_id, None)
+
+    @staticmethod
+    def _terminate_process(process: Any) -> bool:
+        try:
+            if process.poll() is not None:
+                return False
+            process.terminate()
+            try:
+                process.wait(timeout=0.5)
+            except Exception:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=0.5)
+            return True
+        except Exception:
+            try:
+                if process.poll() is None:
+                    process.kill()
+                    return True
+            except Exception:
+                pass
+            return False
+
     def stop(self, reason: str = "Emergency stop requested") -> dict[str, Any]:
         with self._lock:
-            self._stopped = True
+            self._local_stopped = True
             self._reason = str(reason)[:200]
-            cancelled = 0
-            for callback in tuple(self._cancel_callbacks):
-                try:
-                    cancelled += max(0, int(callback()))
-                except Exception:
-                    pass
-            return {
-                "stopped": True,
-                "reason": self._reason,
-                "cancelled_queued_actions": cancelled,
-                "running_actions_cancelled": False,
-            }
+            try:
+                self._write_shared_stop(self._reason)
+            except OSError as exc:
+                self._sharing_error = str(exc)[:200
+
+]
+            for _, event in self._actions.values():
+                event.set()
+            callbacks = tuple(self._cancel_callbacks)
+            processes = tuple(self._processes.values())
+
+        cancelled = 0
+        for callback in callbacks:
+            try:
+                cancelled += max(0, int(callback()))
+            except Exception:
+                pass
+        terminated = sum(self._terminate_process(proc) for proc in processes)
+        return {
+            "stopped": True,
+            "reason": self.status()["reason"],
+            "cancelled_queued_actions": cancelled,
+            "running_actions_cancelled": False,
+            "cooperative_cancellations_requested": len(self._actions),
+            "subprocesses_terminated": terminated,
+            "shared": not bool(self._sharing_error),
+            "sharing_error": self._sharing_error,
+        }
 
     def resume(self) -> None:
-        """Resume only after an explicit user call to this method."""
+        """Resume only after a deliberate caller removes the shared marker."""
         with self._lock:
-            self._stopped = False
-            self._reason = ""
+            try:
+                self._path().unlink(missing_ok=True)
+                self._sharing_error = ""
+                self._local_stopped = False
+                self._reason = ""
+            except OSError as exc:
+                self._sharing_error = str(exc)[:200]
+                self._local_stopped = True
 
     def is_stopped(self) -> bool:
         with self._lock:
-            return self._stopped
+            shared_reason = self._shared_reason()
+            return self._local_stopped or shared_reason is not None
 
     def status(self) -> dict[str, Any]:
         with self._lock:
+            shared_reason = self._shared_reason()
+            stopped = self._local_stopped or shared_reason is not None
+            reason = self._reason or shared_reason or ""
             return {
-                "stopped": self._stopped,
-                "reason": self._reason,
+                "stopped": stopped,
+                "reason": reason,
                 "message": "STOPPED — new actions are blocked"
-                if self._stopped
+                if stopped
                 else "Running",
+                "shared": not bool(self._sharing_error),
+                "sharing_error": self._sharing_error,
+                "running_actions": len(self._actions),
+                "tracked_subprocesses": sum(
+                    1 for process in self._processes.values()
+                    if process.poll() is None
+                ),
             }
 
     def submit_if_running(self, submit: Callable[[], Any]) -> Any | None:
-        """Atomically reject a submission if stop has already been requested."""
+        """Atomically reject a submission when the shared stop marker exists."""
         with self._lock:
-            if self._stopped:
+            if self.is_stopped():
                 return None
             return submit()
 
