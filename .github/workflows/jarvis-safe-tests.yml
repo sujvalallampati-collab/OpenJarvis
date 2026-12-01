@@ -37,9 +37,6 @@ jobs:
       - name: Install test dependencies
         run: uv sync --extra dev --extra server
 
-      - name: Show Ruff import fix
-        run: uv run ruff check --fix --diff src/openjarvis/security/approval.py || true
-
       - name: Lint safety changes
         run: |
           uv run ruff check \
