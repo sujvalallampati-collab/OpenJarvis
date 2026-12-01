@@ -139,6 +139,28 @@ const resolveApiUrl = (path: string): string => {
   return url;
 };
 
+export interface SafeModeStatus {
+  stopped: boolean;
+  reason: string;
+  message: string;
+  shared: boolean;
+  sharing_error?: string;
+  running_actions?: number;
+  tracked_subprocesses?: number;
+}
+
+export async function fetchSafeModeStatus(): Promise<SafeModeStatus> {
+  const response = await apiFetch('/v1/managed-agents/safe-mode/status');
+  if (!response.ok) throw new Error(`Safe Mode status failed (${response.status})`);
+  return response.json() as Promise<SafeModeStatus>;
+}
+
+export async function activateEmergencyStop(): Promise<SafeModeStatus> {
+  const response = await apiFetch('/v1/managed-agents/safe-mode/stop', { method: 'POST' });
+  if (!response.ok) throw new Error(`Emergency stop failed (${response.status})`);
+  return response.json() as Promise<SafeModeStatus>;
+}
+
 export const apiFetch = async (
   path: string,
   init: RequestInit = {},
