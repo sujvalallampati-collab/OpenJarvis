@@ -484,8 +484,8 @@ class ToolExecutor:
                 return ToolResult(
                     tool_name=tool_call.name,
                     content=(
-                        f"Tool '{tool_call.name}' requires confirmation and "
-                        "interactive human approval. Non-interactive execution "
+                        f"Tool '{tool_call.name}' requires confirmation; "
+                        "human approval is required. Non-interactive execution "
                         "fails closed."
                     ),
                     success=False,
