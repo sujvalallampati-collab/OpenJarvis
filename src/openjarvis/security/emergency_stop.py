@@ -326,7 +326,9 @@ def run_managed_subprocess(
         kwargs.get("stdout") is not None
         or kwargs.get("stderr") is not None
     ):
-        raise ValueError("stdout and stderr arguments may not be used with capture_output")
+        raise ValueError(
+            "stdout and stderr arguments may not be used with capture_output"
+        )
     if capture_output:
         kwargs["stdout"] = subprocess.PIPE
         kwargs["stderr"] = subprocess.PIPE
