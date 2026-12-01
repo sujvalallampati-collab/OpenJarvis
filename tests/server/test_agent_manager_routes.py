@@ -64,6 +64,37 @@ class TestAgentManagerRoutes:
         finally:
             EMERGENCY_STOP.resume()
 
+    def test_emergency_stop_signals_active_managed_worker(self, client, tmp_path):
+        import threading
+        import time
+
+        from openjarvis.security.emergency_stop import EMERGENCY_STOP
+        from openjarvis.server.agent_manager_routes import _start_managed_worker
+
+        EMERGENCY_STOP._state_path = tmp_path / "server-worker-stop.marker"
+        app_state = SimpleNamespace()
+        started = threading.Event()
+        finished = threading.Event()
+
+        def cooperative_worker():
+            started.set()
+            while not EMERGENCY_STOP.current_action_cancelled():
+                time.sleep(0.005)
+            finished.set()
+
+        try:
+            worker = _start_managed_worker(
+                app_state, cooperative_worker, name="test-cooperative-worker"
+            )
+            assert started.wait(timeout=2)
+            status = EMERGENCY_STOP.stop("cancel active server worker")
+            worker.join(timeout=2)
+            assert status["cooperative_cancellations_requested"] == 1
+            assert finished.is_set()
+            assert app_state._managed_workers == set()
+        finally:
+            EMERGENCY_STOP.resume()
+
     def test_emergency_stop_blocks_actions_until_explicit_resume(self, client):
         from openjarvis.core.types import ToolCall, ToolResult
         from openjarvis.security.emergency_stop import EMERGENCY_STOP
