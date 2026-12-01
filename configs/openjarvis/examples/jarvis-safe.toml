@@ -1,0 +1,91 @@
+# Jarvis Safe Mode — local-first assistant with read-only tools.
+# Copy this file to ~/.openjarvis/config.toml, then create the allowed
+# folder listed below. Do not add API keys or external MCP servers.
+
+[engine]
+default = "ollama"
+
+[intelligence]
+default_model = "qwen3.5:4b"
+preferred_engine = "ollama"
+provider = "local"
+fallback_model = ""
+
+[agent]
+default_agent = "orchestrator"
+max_turns = 5
+tools = "calculator,think,web_search,file_read,memory_retrieve,memory_search,memory_store"
+context_from_memory = true
+
+[tools]
+enabled = "calculator,think,web_search,file_read,memory_retrieve,memory_search,memory_store"
+
+[tools.mcp]
+enabled = false
+servers = ""
+
+[memory]
+enabled = true
+backend = "local"
+max_facts = 300
+
+[security]
+enabled = true
+profile = "shared"
+mode = "block"
+local_only = true
+allowed_dirs = ["~/Documents/JarvisSafe"]
+
+[security.capabilities]
+enabled = true
+default_deny = true
+# No policy_path: OpenJarvis' shared profile grants only its conservative
+# read/fetch/memory baseline. Write, execution, messaging and admin remain denied.
+
+[server]
+host = "127.0.0.1"
+port = 8000
+
+[telemetry]
+enabled = false
+
+[analytics]
+enabled = false
+
+[channel]
+enabled = false
+
+[proactive]
+enabled = false
+
+[scheduler]
+enabled = false
+
+[workflow]
+enabled = false
+
+[a2a]
+enabled = false
+
+[operators]
+enabled = false
+
+[agent_manager]
+enabled = false
+
+[learning]
+enabled = false
+auto_update = false
+training_enabled = false
+
+[skills]
+enabled = false
+auto_discover = false
+auto_sync = false
+
+[speech]
+backend = "faster-whisper"
+model = "base"
+device = "cpu"
+compute_type = "int8"
+tts_backend = "kokoro"
