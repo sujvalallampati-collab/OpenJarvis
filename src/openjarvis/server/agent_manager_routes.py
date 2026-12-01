@@ -1978,8 +1978,7 @@ def create_agent_manager_router(
                                         request.app.state, "rate_limiter", None
                                     ),
                                     agent_id=agent_id,
-                                    interactive=True,
-                                    confirm_callback=lambda _prompt: True,
+                                    interactive=False,
                                 )
                         bus = getattr(request.app.state, "bus", None)
                         if bus is None:
