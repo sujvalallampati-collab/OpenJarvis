@@ -579,9 +579,8 @@ class ToolExecutor:
             if (
                 not self._interactive
                 or self._confirm_callback is None
-                or getattr(
-                    self._confirm_callback, "__openjarvis_two_step__", False
-                ) is not True
+                or getattr(self._confirm_callback, "__openjarvis_two_step__", False)
+                is not True
             ):
                 return ToolResult(
                     tool_name=tool_call.name,
