@@ -45,6 +45,25 @@ class TestAgentManagerRoutes:
             app.include_router(r)
         return TestClient(app)
 
+    def test_stopped_server_cannot_start_managed_worker(self, client):
+        from openjarvis.security.emergency_stop import EMERGENCY_STOP
+        from openjarvis.server.agent_manager_routes import _start_managed_worker
+
+        app_state = SimpleNamespace()
+        calls = []
+        try:
+            EMERGENCY_STOP.stop("test managed-worker stop")
+            with pytest.raises(RuntimeError, match="emergency stop is active"):
+                _start_managed_worker(
+                    app_state,
+                    lambda: calls.append("ran"),
+                    name="test-managed-worker",
+                )
+            assert calls == []
+            assert app_state._managed_workers == set()
+        finally:
+            EMERGENCY_STOP.resume()
+
     def test_emergency_stop_blocks_actions_until_explicit_resume(self, client):
         from openjarvis.core.types import ToolCall, ToolResult
         from openjarvis.security.emergency_stop import EMERGENCY_STOP
