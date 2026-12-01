@@ -84,7 +84,10 @@ class _BoundedToolRunner:
                 if not future.set_running_or_notify_cancel():
                     continue
                 try:
-                    future.set_result(function(**params))
+                    with EMERGENCY_STOP.action(
+                        getattr(function, "__name__", "tool action")
+                    ):
+                        future.set_result(function(**params))
                 except BaseException as exc:  # propagate tool failures to caller
                     future.set_exception(exc)
             finally:
