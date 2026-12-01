@@ -189,7 +189,9 @@ class ClaudeCodeAgent(BaseAgent):
         }
 
         try:
-            proc = subprocess.run(
+            from openjarvis.security.emergency_stop import run_managed_subprocess
+
+            proc = run_managed_subprocess(
                 [self._node_executable, "index.mjs"],
                 cwd=str(runner_dir),
                 input=json.dumps(request),
