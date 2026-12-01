@@ -80,6 +80,13 @@ class EmergencyStopController:
             if callback not in self._cancel_callbacks:
                 self._cancel_callbacks.append(callback)
 
+    def unregister_cancel_callback(self, callback: Callable[[], int]) -> None:
+        with self._lock:
+            try:
+                self._cancel_callbacks.remove(callback)
+            except ValueError:
+                pass
+
     def register_running_action(self, label: str = "action") -> str | None:
         """Register work and return its cooperative cancellation token ID."""
         with self._lock:
