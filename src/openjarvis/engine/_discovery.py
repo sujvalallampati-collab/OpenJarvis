@@ -226,8 +226,7 @@ def get_engine(
 
     safe_mode = getattr(config, "safe_mode", None)
     local_only = bool(
-        getattr(safe_mode, "enabled", False)
-        and getattr(safe_mode, "local_only", False)
+        getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False)
     )
 
     if engine_key:
@@ -310,3 +309,4 @@ def get_engine(
 
 
 __all__ = ["discover_engines", "discover_models", "get_engine"]
+
