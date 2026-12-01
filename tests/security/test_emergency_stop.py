@@ -232,7 +232,7 @@ def test_shared_stop_terminates_registered_subprocess(tmp_path) -> None:
     import sys
 
     controller = EmergencyStopController(tmp_path / "child-stop.marker")
-    process, _process_id = controller.start_process(
+    process, process_id = controller.start_process(
         [sys.executable, "-c", "import time; time.sleep(30)"],
         start_new_session=(__import__("os").name == "posix"),
         stdout=subprocess.DEVNULL,
@@ -242,6 +242,7 @@ def test_shared_stop_terminates_registered_subprocess(tmp_path) -> None:
 
     assert result["subprocesses_terminated"] == 1
     assert process.poll() is not None
+    controller.unregister_process(process_id)
     controller.resume()
 
 
@@ -267,7 +268,7 @@ def test_stop_in_another_process_signals_active_action_and_kills_child(
     worker = threading.Thread(target=running_action)
     worker.start()
     assert entered.wait(timeout=2)
-    process, _ = cli_controller.start_process(
+    process, process_id = cli_controller.start_process(
         [sys.executable, "-c", "import time; time.sleep(30)"],
         start_new_session=(__import__("os").name == "posix"),
         stdout=subprocess.DEVNULL,
@@ -280,6 +281,7 @@ def test_stop_in_another_process_signals_active_action_and_kills_child(
     assert finished.is_set()
     assert process.wait(timeout=2) is not None
     assert cli_controller.status()["stopped"] is True
+    cli_controller.unregister_process(process_id)
     cli_controller.resume()
 
 
