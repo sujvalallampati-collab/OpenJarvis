@@ -397,20 +397,45 @@ class ToolExecutor:
         if isinstance(params, dict):
             params.pop("_taint", None)
 
-        # Confirmation check for sensitive tools
-        if tool.spec.requires_confirmation:
+        # Safe-mode execution gate. Treat external side effects as sensitive
+        # even if a tool's ToolSpec forgot to set requires_confirmation.
+        # Server/non-TTY execution has no human callback and therefore fails closed.
+        sensitive_names = {
+            "apply_patch", "browser_click", "browser_type", "channel_send",
+            "code_interpreter", "code_interpreter_docker", "db_query",
+            "docker_shell_exec", "file_write", "git_commit", "http_request",
+            "image_generate", "schedule_task", "cancel_scheduled_task",
+            "shell_exec", "execute_pending_actions",
+        }
+        sensitive_capabilities = {
+            "file:write", "code:execute", "channel:send",
+            "schedule:create", "system:admin",
+        }
+        is_sensitive = tool.spec.requires_confirmation or tool_call.name in sensitive_names
+        is_sensitive = is_sensitive or any(
+            (cap.value if hasattr(cap, "value") else cap) in sensitive_capabilities
+            for cap in required_capabilities
+        )
+        if is_sensitive:
             if not self._interactive or self._confirm_callback is None:
                 return ToolResult(
                     tool_name=tool_call.name,
                     content=(
-                        f"Tool '{tool_call.name}' requires"
-                        " confirmation but no confirmation"
-                        " callback is available."
+                        f"Tool '{tool_call.name}' is blocked: an interactive "
+                        "human approval is required. Non-interactive execution "
+                        "fails closed."
                     ),
                     success=False,
                 )
-            prompt = f"Allow execution of tool '{tool_call.name}' with args {params}?"
-            if not self._confirm_callback(prompt):
+            prompt = (
+                f"Approve this exact action: tool={tool_call.name}; "
+                f"arguments={json.dumps(params, sort_keys=True, ensure_ascii=True)}"
+            )
+            try:
+                approved = self._confirm_callback(prompt)
+            except Exception:
+                approved = False
+            if approved is not True:
                 return ToolResult(
                     tool_name=tool_call.name,
                     content=f"Tool '{tool_call.name}' execution denied by user.",
