@@ -39,8 +39,8 @@ class MCPToolAdapter(BaseTool):
         raise AssertionError("MCP adapter must never execute in Safe Mode")
 
 
-def test_stop_cancels_registered_queued_actions_and_is_sticky() -> None:
-    controller = EmergencyStopController()
+def test_stop_cancels_registered_queued_actions_and_is_sticky(tmp_path) -> None:
+    controller = EmergencyStopController(tmp_path / "stop.marker")
     cancelled = []
     controller.register_cancel_callback(lambda: cancelled.append(True) or 2)
 
@@ -54,9 +54,11 @@ def test_stop_cancels_registered_queued_actions_and_is_sticky() -> None:
     controller.stop()
     assert controller.is_stopped() is True
     assert len(cancelled) == 2
+    controller.resume()
 
 
-def test_stopped_executor_blocks_before_tool_code_and_resume_is_explicit() -> None:
+def test_stopped_executor_blocks_before_tool_code_and_resume_is_explicit(tmp_path) -> None:
+    EMERGENCY_STOP._state_path = tmp_path / "global-stop.marker"
     tool = _SafeTool()
     executor = ToolExecutor([tool])
     try:
@@ -180,3 +182,100 @@ def test_capability_aliases_cannot_bypass_hard_blocks(capability: str) -> None:
     )
     assert result.success is False
     assert tool.calls == 0
+
+
+def test_stop_marker_is_shared_across_controller_instances(tmp_path) -> None:
+    marker = tmp_path / "shared-stop.marker"
+    server_controller = EmergencyStopController(marker)
+    cli_controller = EmergencyStopController(marker)
+
+    result = server_controller.stop("server stop")
+    assert result["shared"] is True
+    assert cli_controller.is_stopped() is True
+    assert cli_controller.status()["reason"] == "server stop"
+
+    cli_controller.resume()
+    assert server_controller.is_stopped() is False
+
+
+def test_stop_requests_cancellation_from_running_action(tmp_path) -> None:
+    import threading
+
+    controller = EmergencyStopController(tmp_path / "running-stop.marker")
+    entered = threading.Event()
+    finished = threading.Event()
+
+    def running_action() -> None:
+        with controller.action("cooperative test action") as cancel_event:
+            entered.set()
+            assert cancel_event.wait(timeout=2)
+            finished.set()
+
+    worker = threading.Thread(target=running_action)
+    worker.start()
+    assert entered.wait(timeout=2)
+
+    result = controller.stop("cancel running action")
+    worker.join(timeout=2)
+
+    assert finished.is_set()
+    assert result["cooperative_cancellations_requested"] == 1
+    assert result["running_actions_cancelled"] is False
+    assert controller.status()["running_actions"] == 0
+    controller.resume()
+
+
+def test_shared_stop_terminates_registered_subprocess(tmp_path) -> None:
+    import subprocess
+    import sys
+
+    controller = EmergencyStopController(tmp_path / "child-stop.marker")
+    process, _process_id = controller.start_process(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        start_new_session=(__import__("os").name == "posix"),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    result = controller.stop("terminate child")
+
+    assert result["subprocesses_terminated"] == 1
+    assert process.poll() is not None
+    controller.resume()
+
+
+def test_tool_runner_cancels_queued_work_and_signals_active_work(tmp_path) -> None:
+    import threading
+    import time
+
+    from openjarvis.tools._stubs import _BoundedToolRunner
+
+    EMERGENCY_STOP._state_path = tmp_path / "runner-stop.marker"
+    runner = _BoundedToolRunner(max_workers=1, max_pending=2)
+    entered = threading.Event()
+
+    def cooperative_tool(**params):
+        entered.set()
+        while not EMERGENCY_STOP.current_action_cancelled():
+            time.sleep(0.005)
+        return ToolResult(tool_name="running", content="cancelled cooperatively", success=False)
+
+    def queued_tool(**params):
+        raise AssertionError("queued action must not execute after stop")
+
+    callback = runner.cancel_pending
+    EMERGENCY_STOP.register_cancel_callback(callback)
+    try:
+        running = runner.submit(cooperative_tool)
+        assert running is not None
+        assert entered.wait(timeout=2)
+        queued = runner.submit(queued_tool)
+        assert queued is not None
+
+        result = EMERGENCY_STOP.stop("cancel queued and running work")
+        assert result["cancelled_queued_actions"] == 1
+        assert queued.cancelled()
+        assert running.result(timeout=2).success is False
+    finally:
+        EMERGENCY_STOP.resume()
+        EMERGENCY_STOP.unregister_cancel_callback(callback)
+        runner.shutdown()
