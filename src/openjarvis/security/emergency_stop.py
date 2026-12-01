@@ -295,8 +295,7 @@ class EmergencyStopController:
                 "sharing_error": self._sharing_error,
                 "running_actions": len(self._actions),
                 "tracked_subprocesses": sum(
-                    1 for process in self._processes.values()
-                    if process.poll() is None
+                    1 for process in self._processes.values() if process.poll() is None
                 ),
             }
 
@@ -320,8 +319,7 @@ def run_managed_subprocess(
     if input is not None and kwargs.get("stdin") is not None:
         raise ValueError("stdin and input arguments may not both be used")
     if capture_output and (
-        kwargs.get("stdout") is not None
-        or kwargs.get("stderr") is not None
+        kwargs.get("stdout") is not None or kwargs.get("stderr") is not None
     ):
         raise ValueError(
             "stdout and stderr arguments may not be used with capture_output"
