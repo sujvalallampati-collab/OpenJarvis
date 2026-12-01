@@ -11,11 +11,18 @@ def test_non_interactive_approval_fails_closed(monkeypatch) -> None:
 
 
 def test_exact_second_command_approves() -> None:
+    import re
+
     output: list[str] = []
-    inputs = iter(["APPROVE ABC123"])
+
+    def enter_challenge(_prompt: str) -> str:
+        match = re.search(r"(APPROVE [A-F0-9]{6})", output[0])
+        assert match is not None
+        return match.group(1)
+
     result = two_step_console_confirmation(
         "send email to example@example.com",
-        input_fn=lambda _prompt: next(inputs),
+        input_fn=enter_challenge,
         output_fn=output.append,
     )
     assert result is True
