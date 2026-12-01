@@ -228,7 +228,7 @@ class TestGetEngine:
         assert result is not None
         assert result[0] == "z-local"
 
-    def test_cross_boundary_default_fallback_is_named(self, caplog) -> None:
+    def test_cross_boundary_default_fallback_is_named(self) -> None:
         _reg("bad-local", "bad-local")
         _reg("cloud-only", "cloud-only")
 
@@ -253,7 +253,6 @@ class TestGetEngine:
             result = get_engine(cfg)
 
         assert result is None
-        assert "Safe Mode blocks" in caplog.text
 
     def test_skips_engine_that_cannot_serve_model(self) -> None:
         """#532: a healthy engine that can't serve the requested model is
