@@ -687,8 +687,9 @@ class TestChatAgents:
             )
 
         assert result.exit_code == 0
-        assert "Confirm:" in result.output
-        assert "chat executed!" in result.output
+        assert "Confirm:" not in result.output
+        assert "chat executed!" not in result.output
+        assert "code:execute" in result.output
 
     def test_tool_agent_uses_configured_policy_rate_and_identity(self) -> None:
         from openjarvis.security import SecurityContext
@@ -850,7 +851,8 @@ class TestChatMcpTools:
         result = self._invoke(config, "tool_chat_agent", loader)
 
         assert result.exit_code == 0, result.output
-        assert "MCP tools unavailable" in result.output
+        assert "MCP tools unavailable" not in result.output
+        loader.assert_not_called()
 
     def test_clients_closed_when_agent_construction_fails(self, tmp_path) -> None:
         class _BrokenAgent(_McpChatAgent):
@@ -873,9 +875,10 @@ class TestChatMcpTools:
 
         assert result.exit_code == 0, result.output
         assert "failed" in result.output
-        # Closed right after the failure, not kept open for the whole session
-        assert closed_before_prompt == [True]
-        client.close.assert_called_once()
+        # Safe Mode does not create an MCP client that needs closing.
+        assert closed_before_prompt == [False]
+        loader.assert_not_called()
+        client.close.assert_not_called()
 
     @pytest.mark.parametrize(
         "failure", [RuntimeError("terminal failed"), KeyboardInterrupt()]
@@ -892,7 +895,8 @@ class TestChatMcpTools:
             result = self._invoke(self._config(tmp_path), "mcp_chat_agent", loader)
 
         assert result.exit_code != 0
-        client.close.assert_called_once()
+        loader.assert_not_called()
+        client.close.assert_not_called()
         service.start.assert_called_once()
         service.stop.assert_called_once()
 
@@ -911,7 +915,8 @@ class TestChatMcpTools:
             result = self._invoke(self._config(tmp_path), "mcp_chat_agent", loader)
 
         assert result.exit_code != 0
-        client.close.assert_called_once()
+        loader.assert_not_called()
+        client.close.assert_not_called()
         service.stop.assert_called_once()
 
     def test_failure_closing_one_client_does_not_skip_other_clients(self, tmp_path):
@@ -923,5 +928,6 @@ class TestChatMcpTools:
         result = self._invoke(self._config(tmp_path), "mcp_chat_agent", loader)
 
         assert result.exit_code == 0, result.output
-        first.close.assert_called_once()
-        second.close.assert_called_once()
+        loader.assert_not_called()
+        first.close.assert_not_called()
+        second.close.assert_not_called()
