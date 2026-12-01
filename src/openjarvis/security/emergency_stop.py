@@ -1,14 +1,17 @@
 """Shared emergency stop for OpenJarvis action execution.
 
-A durable marker in the OpenJarvis home directory synchronizes CLI and server
-processes. Running Python code cannot be safely force-killed; cooperative
-actions receive a cancellation event. Registered child processes are terminated
-and, if needed, killed. Queued work is cancelled by registered queue callbacks.
+A durable marker in the OpenJarvis home directory synchronizes local CLI,
+server, and desktop processes. Queued work is cancelled by registered runners.
+Cooperative actions receive a cancellation event; registered child processes
+are terminated and killed if they do not exit. Python cannot safely force-kill
+arbitrary running thread code.
 """
 from __future__ import annotations
 
 import json
 import os
+import signal
+import subprocess
 import tempfile
 import threading
 import uuid
@@ -28,6 +31,7 @@ class EmergencyStopController:
         self._cancel_callbacks: list[Callable[[], int]] = []
         self._actions: dict[str, tuple[str, threading.Event]] = {}
         self._processes: dict[str, Any] = {}
+        self._thread_action = threading.local()
         self._state_path = Path(state_path) if state_path is not None else None
         self._sharing_error = ""
 
@@ -41,16 +45,17 @@ class EmergencyStopController:
     def _shared_reason(self) -> str | None:
         try:
             payload = json.loads(self._path().read_text(encoding="utf-8"))
-            if isinstance(payload, dict):
-                reason = payload.get("reason")
-                return str(reason)[:200] if reason else "Emergency stop is active"
-            return "Emergency stop is active"
         except FileNotFoundError:
+            self._sharing_error = ""
             return None
-        except (OSError, ValueError, TypeError) as exc:
+        except Exception as exc:
             # An unreadable marker must fail closed, not silently resume work.
             self._sharing_error = str(exc)[:200]
             return "Emergency stop state could not be verified"
+        if isinstance(payload, dict):
+            reason = payload.get("reason")
+            return str(reason)[:200] if reason else "Emergency stop is active"
+        return "Emergency stop is active"
 
     def _write_shared_stop(self, reason: str) -> None:
         path = self._path()
@@ -84,41 +89,50 @@ class EmergencyStopController:
             self._actions[token_id] = (str(label)[:120], threading.Event())
             return token_id
 
-    def cancellation_requested(self, token_id: str) -> bool:
-        with self._lock:
-            entry = self._actions.get(token_id)
-            return entry[1].is_set() if entry else True
-
     def unregister_running_action(self, token_id: str) -> None:
         with self._lock:
             self._actions.pop(token_id, None)
 
+    def current_action_cancelled(self) -> bool:
+        """Return whether this thread's current action should stop cooperatively."""
+        token_id = getattr(self._thread_action, "token_id", None)
+        if token_id is None:
+            return self.is_stopped()
+        with self._lock:
+            entry = self._actions.get(token_id)
+            return entry[1].is_set() if entry else True
+
     @contextmanager
     def action(self, label: str = "action") -> Iterator[threading.Event]:
-        """Run a task with a cooperative cancellation event.
-
-        Callers must check the event around blocking work. The controller does
-        not pretend that Python can safely terminate arbitrary thread code.
-        """
+        """Run with a cancellation event that the action can check."""
         token_id = self.register_running_action(label)
         if token_id is None:
             raise RuntimeError("Safe Mode emergency stop is active")
         with self._lock:
             event = self._actions[token_id][1]
+        previous = getattr(self._thread_action, "token_id", None)
+        self._thread_action.token_id = token_id
         try:
             yield event
         finally:
+            if previous is None:
+                try:
+                    del self._thread_action.token_id
+                except AttributeError:
+                    pass
+            else:
+                self._thread_action.token_id = previous
             self.unregister_running_action(token_id)
 
-    def register_process(self, process: Any) -> str:
-        """Track a Popen-like child, terminating it immediately if already stopped."""
-        process_id = f"{id(process)}"
+    def start_process(self, *args: Any, **kwargs: Any) -> tuple[Any, str]:
+        """Atomically start and register a subprocess so stop can terminate it."""
         with self._lock:
+            if self.is_stopped():
+                raise RuntimeError("Safe Mode emergency stop is active")
+            process = subprocess.Popen(*args, **kwargs)
+            process_id = uuid.uuid4().hex
             self._processes[process_id] = process
-            stopped = self.is_stopped()
-        if stopped:
-            self._terminate_process(process)
-        return process_id
+            return process, process_id
 
     def unregister_process(self, process_id: str) -> None:
         with self._lock:
@@ -129,13 +143,24 @@ class EmergencyStopController:
         try:
             if process.poll() is not None:
                 return False
-            process.terminate()
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    return False
+            else:
+                process.terminate()
             try:
                 process.wait(timeout=0.5)
-            except Exception:
-                if process.poll() is None:
+            except subprocess.TimeoutExpired:
+                if os.name == "posix":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                elif process.poll() is None:
                     process.kill()
-                    process.wait(timeout=0.5)
+                process.wait(timeout=0.5)
             return True
         except Exception:
             try:
@@ -148,14 +173,14 @@ class EmergencyStopController:
 
     def stop(self, reason: str = "Emergency stop requested") -> dict[str, Any]:
         with self._lock:
-            self._local_stopped = False
             self._reason = str(reason)[:200]
+            self._local_stopped = False
             try:
                 self._write_shared_stop(self._reason)
-            except OSError as exc:
+            except Exception as exc:
+                # Local execution stays stopped even if shared storage failed.
                 self._local_stopped = True
-                self._sharing_error = str(exc)[:200
-]
+                self._sharing_error = str(exc)[:200]
             for _, event in self._actions.values():
                 event.set()
             callbacks = tuple(self._cancel_callbacks)
@@ -188,20 +213,22 @@ class EmergencyStopController:
                 self._sharing_error = ""
                 self._local_stopped = False
                 self._reason = ""
-            except OSError as exc:
+            except Exception as exc:
                 self._sharing_error = str(exc)[:200]
                 self._local_stopped = True
 
     def is_stopped(self) -> bool:
         with self._lock:
-            shared_reason = self._shared_reason()
-            return self._local_stopped or shared_reason is not None
+            return self._local_stopped or self._shared_reason() is not None
 
     def status(self) -> dict[str, Any]:
         with self._lock:
             shared_reason = self._shared_reason()
             stopped = self._local_stopped or shared_reason is not None
-            reason = shared_reason or (self._reason if self._local_stopped else "")
+            reason = (
+                shared_reason
+                or (self._reason if self._local_stopped else "")
+            )
             return {
                 "stopped": stopped,
                 "reason": reason,
@@ -225,6 +252,48 @@ class EmergencyStopController:
             return submit()
 
 
+def run_managed_subprocess(
+    *args: Any,
+    input: str | bytes | None = None,
+    capture_output: bool = False,
+    timeout: float | None = None,
+    check: bool = False,
+    **kwargs: Any,
+) -> subprocess.CompletedProcess[Any]:
+    """Run a subprocess that the emergency stop can terminate safely."""
+    if input is not None and kwargs.get("stdin") is not None:
+        raise ValueError("stdin and input arguments may not both be used")
+    if capture_output and (
+        kwargs.get("stdout") is not None or kwargs.get("stderr") is not None
+    ):
+        raise ValueError("stdout and stderr arguments may not be used with capture_output")
+    if capture_output:
+        kwargs["stdout"] = subprocess.PIPE
+        kwargs["stderr"] = subprocess.PIPE
+    kwargs.setdefault("start_new_session", os.name == "posix")
+    process, process_id = EMERGENCY_STOP.start_process(*args, **kwargs)
+    try:
+        stdout, stderr = process.communicate(input=input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        EMERGENCY_STOP._terminate_process(process)
+        stdout, stderr = process.communicate()
+        raise subprocess.TimeoutExpired(
+            process.args, timeout, output=stdout, stderr=stderr
+        ) from None
+    finally:
+        EMERGENCY_STOP.unregister_process(process_id)
+    result = subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+    if check and result.returncode:
+        raise subprocess.CalledProcessError(
+            result.returncode, result.args, output=result.stdout, stderr=result.stderr
+        )
+    return result
+
+
 EMERGENCY_STOP = EmergencyStopController()
 
-__all__ = ["EMERGENCY_STOP", "EmergencyStopController"]
+__all__ = [
+    "EMERGENCY_STOP",
+    "EmergencyStopController",
+    "run_managed_subprocess",
+]
