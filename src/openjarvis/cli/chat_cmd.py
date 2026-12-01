@@ -281,13 +281,13 @@ def chat(
                         kwargs["tools"] = tool_instances
                     kwargs["max_turns"] = config.agent.max_turns
 
+                    from openjarvis.security.approval import (
+                        two_step_console_confirmation,
+                    )
+
                     def _confirm(prompt: str) -> bool:
-                        console.print(
-                            f"[yellow]Confirm:[/yellow] {prompt} [y/N] ",
-                            end="",
-                        )
-                        ans = input().strip().lower()
-                        return ans in ("y", "yes")
+                        return two_step_console_confirmation(prompt)
+
 
                     kwargs["interactive"] = True
                     kwargs["confirm_callback"] = _confirm
