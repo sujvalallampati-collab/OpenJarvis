@@ -95,10 +95,12 @@ class TestAgentManagerRoutes:
         finally:
             EMERGENCY_STOP.resume()
 
-    def test_emergency_stop_blocks_actions_until_explicit_resume(self, client):
+    def test_emergency_stop_blocks_actions_until_explicit_resume(self, client, tmp_path):
         from openjarvis.core.types import ToolCall, ToolResult
         from openjarvis.security.emergency_stop import EMERGENCY_STOP
         from openjarvis.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+
+        EMERGENCY_STOP._state_path = tmp_path / "route-stop.marker"
 
         class _Action(BaseTool):
             tool_id = "server_stop_test"
