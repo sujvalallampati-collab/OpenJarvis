@@ -271,7 +271,8 @@ def run_managed_subprocess(
     if input is not None and kwargs.get("stdin") is not None:
         raise ValueError("stdin and input arguments may not both be used")
     if capture_output and (
-        kwargs.get("stdout") is not None or kwargs.get("stderr") is not None
+        kwargs.get("stdout") is not None
+        or kwargs.get("stderr") is not None
     ):
         raise ValueError("stdout and stderr arguments may not be used with capture_output")
     if capture_output:
@@ -289,7 +290,9 @@ def run_managed_subprocess(
         ) from None
     finally:
         EMERGENCY_STOP.unregister_process(process_id)
-    result = subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+    result = subprocess.CompletedProcess(
+        process.args, process.returncode, stdout, stderr
+    )
     if check and result.returncode:
         raise subprocess.CalledProcessError(
             result.returncode, result.args, output=result.stdout, stderr=result.stderr
