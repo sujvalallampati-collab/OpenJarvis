@@ -57,7 +57,9 @@ def test_stop_cancels_registered_queued_actions_and_is_sticky(tmp_path) -> None:
     controller.resume()
 
 
-def test_stopped_executor_blocks_before_tool_code_and_resume_is_explicit(tmp_path) -> None:
+def test_stopped_executor_blocks_before_tool_code_and_resume_is_explicit(
+    tmp_path,
+) -> None:
     EMERGENCY_STOP._state_path = tmp_path / "global-stop.marker"
     tool = _SafeTool()
     executor = ToolExecutor([tool])
@@ -257,7 +259,11 @@ def test_tool_runner_cancels_queued_work_and_signals_active_work(tmp_path) -> No
         entered.set()
         while not EMERGENCY_STOP.current_action_cancelled():
             time.sleep(0.005)
-        return ToolResult(tool_name="running", content="cancelled cooperatively", success=False)
+        return ToolResult(
+            tool_name="running",
+            content="cancelled cooperatively",
+            success=False,
+        )
 
     def queued_tool(**params):
         raise AssertionError("queued action must not execute after stop")
