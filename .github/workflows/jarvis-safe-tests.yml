@@ -53,7 +53,9 @@ jobs:
             tests/security/test_approval.py \
             tests/security/test_tool_confirmation.py \
             tests/tools/test_file_write.py \
-            tests/engine/test_discovery.py
+            tests/engine/test_discovery.py \
+            tests/connectors/test_gmail.py \
+            tests/server/test_security_factory_wiring.py
 
       - name: Check formatting
         run: |
@@ -70,7 +72,10 @@ jobs:
             src/openjarvis/connectors/oauth.py \
             tests/security/test_approval.py \
             tests/security/test_tool_confirmation.py \
-            tests/tools/test_file_write.py
+            tests/tools/test_file_write.py \
+            tests/engine/test_discovery.py \
+            tests/connectors/test_gmail.py \
+            tests/server/test_security_factory_wiring.py
 
       - name: Run Safe Mode security tests
         run: |

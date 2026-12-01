@@ -116,18 +116,18 @@ def test_factory_propagates_strict_security_setup_failure(monkeypatch) -> None:
         create_app("raw", "model", config=_config())
 
 
-def test_factory_synchronizes_prebuilt_rlm_lazy_executor_runtime(monkeypatch) -> None:
+def test_factory_blocks_prebuilt_rlm_code_execution_in_safe_mode(monkeypatch) -> None:
     from openjarvis.agents.rlm import RLMAgent
     from openjarvis.agents.rlm_repl import RLMRepl
 
     engine = MagicMock()
-    engine.generate.side_effect = [
-        {"content": "```python\nsentinel = 42\n```", "finish_reason": "stop"},
-        {"content": "finished", "finish_reason": "stop"},
-    ]
+    engine.generate.return_value = {
+        "content": "```python\nsentinel = 42\n```",
+        "finish_reason": "stop",
+    }
     bus = EventBus(record_history=True)
     policy = CapabilityPolicy(default_deny=True)
-    # Permit the top-level agent gate, but not the lazily-created REPL tool.
+    # Even an explicit capability grant cannot override Safe Mode's code ban.
     policy.grant("server-rlm", "code:execute", "agent_run")
 
     class _Limiter:
@@ -155,26 +155,14 @@ def test_factory_synchronizes_prebuilt_rlm_lazy_executor_runtime(monkeypatch) ->
     )
     result = app.state.agent.run("execute generated code")
 
-    assert result.content == "finished"
+    assert "disabled by Safe Mode" in result.content
+    engine.generate.assert_not_called()
     repl_execute.assert_not_called()
     assert agent._runtime_bus is bus
     assert agent._runtime_capability_policy is policy
     assert agent._runtime_rate_limiter is limiter
     assert agent._runtime_agent_id == "server-rlm"
-    assert limiter.keys == [
-        "server-rlm:agent_run",
-        "server-rlm:rlm_repl",
-    ]
-    assert any(
-        event.event_type == EventType.CAPABILITY_DENIED
-        and event.data
-        == {
-            "agent_id": "server-rlm",
-            "capability": "code:execute",
-            "tool": "rlm_repl",
-        }
-        for event in bus.history
-    )
+    assert limiter.keys == ["server-rlm:agent_run"]
 
 
 def test_factory_preserves_prebuilt_rlm_policy_and_limiter_while_reidentifying() -> (
