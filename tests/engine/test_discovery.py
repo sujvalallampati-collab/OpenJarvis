@@ -44,7 +44,11 @@ class _FakeEngine(InferenceEngine):
 
 def _reg(key: str, eid: str) -> None:
     """Register a fake engine type under *key*."""
-    cls = type(key.title(), (_FakeEngine,), {"engine_id": eid})
+    cls = type(
+        key.title(),
+        (_FakeEngine,),
+        {"__module__": __name__, "engine_id": eid},
+    )
     EngineRegistry.register_value(key, cls)
 
 

@@ -130,7 +130,7 @@ class TestTomlLoading:
         self, tmp_path: Path, setting: str, value: bool
     ) -> None:
         config_path = tmp_path / f"{setting}.toml"
-        config_path.write_text(f"[safe_mode]\\n{setting} = {str(value).lower()}\\n")
+        config_path.write_text(f"[safe_mode]\n{setting} = {str(value).lower()}\n")
         with pytest.raises(ConfigurationError, match=f"safe_mode.{setting}"):
             load_config(config_path)
 
@@ -549,10 +549,10 @@ class TestSchedulerConfig:
             "[scheduler]\nenabled = true\npoll_interval = 30\n"
             'db_path = "/tmp/sched.db"\n'
         )
-        cfg = load_config(toml_file)
-        assert cfg.scheduler.enabled is True
-        assert cfg.scheduler.poll_interval == 30
-        assert cfg.scheduler.db_path == "/tmp/sched.db"
+        with pytest.raises(
+            ConfigurationError, match="denies background execution"
+        ):
+            load_config(toml_file)
 
 
 # ---------------------------------------------------------------------------
