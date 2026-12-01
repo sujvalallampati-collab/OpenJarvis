@@ -266,7 +266,9 @@ def get_engine(
             engine = _make_engine(default_key, config)
             default_is_cloud = bool(getattr(engine, "is_cloud", default_is_cloud))
             if local_only and not _safe_mode_allows_engine(engine):
-                logger.error("Safe Mode blocks non-local default engine %r", default_key)
+                logger.error(
+                    "Safe Mode blocks non-local default engine %r", default_key
+                )
                 return None
             if _usable(engine):
                 return (default_key, engine)
