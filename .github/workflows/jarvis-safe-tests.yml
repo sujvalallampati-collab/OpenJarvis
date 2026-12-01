@@ -168,5 +168,5 @@ jobs:
             tests/server/test_agent_manager_routes.py
 
 
-      - name: Run full repository test suite
+      - name: Run offline repository test suite
         run: uv run pytest -q --tb=short -m "not live and not cloud and not hub"
