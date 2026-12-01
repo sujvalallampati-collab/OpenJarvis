@@ -6,6 +6,14 @@
 # code-level local-engine allowlist before it can guarantee no cloud fallback.
 # Do not connect accounts or enable state-changing tools until that work lands.
 
+[safe_mode]
+enabled = true
+local_only = true
+require_two_step_confirmation = true
+deny_code_execution = true
+deny_background_actions = true
+allow_unknown_tools = false
+
 [engine]
 default = "ollama"
 
