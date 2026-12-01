@@ -461,7 +461,9 @@ class ToolExecutor:
             "schedule:create",
             "system:admin",
         }
-        is_sensitive = tool.spec.requires_confirmation or tool_call.name in sensitive_names
+        is_sensitive = (
+            tool.spec.requires_confirmation or tool_call.name in sensitive_names
+        )
         is_sensitive = is_sensitive or any(
             (cap.value if hasattr(cap, "value") else cap) in sensitive_capabilities
             for cap in required_capabilities
