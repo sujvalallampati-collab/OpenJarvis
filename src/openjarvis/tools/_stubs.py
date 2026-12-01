@@ -328,13 +328,20 @@ class ToolExecutor:
         # security floor: a missing (or accidentally weakened) ToolSpec must
         # not turn a privileged built-in into an unguarded tool.
         required_capabilities = list(tool.spec.required_capabilities)
-        if self._capability_policy is not None:
+        # Canonical requirements are also used by the Safe Mode approval
+        # gate even when RBAC is not configured. A missing policy must never
+        # downgrade a built-in tool's risk classification.
+        try:
             from openjarvis.security.capabilities import canonical_tool_capabilities
 
             for cap in canonical_tool_capabilities(tool):
                 cap_value = cap.value if hasattr(cap, "value") else cap
                 if cap_value not in required_capabilities:
                     required_capabilities.append(cap_value)
+        except ImportError:
+            # The package's own capability module is expected to be present;
+            # fail closed below for known sensitive tool names if unavailable.
+            pass
 
         if self._capability_policy is not None:
             for cap in required_capabilities:
