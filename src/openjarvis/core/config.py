@@ -1772,6 +1772,18 @@ class DigestConfig:
     )
 
 
+@dataclass(slots=True)
+class SafeModeConfig:
+    """Fail-closed safety defaults for personal desktop use."""
+
+    enabled: bool = True
+    local_only: bool = True
+    require_two_step_confirmation: bool = True
+    deny_code_execution: bool = True
+    deny_background_actions: bool = True
+    allow_unknown_tools: bool = False
+
+
 @dataclass
 class JarvisConfig:
     """Top-level configuration for OpenJarvis."""
@@ -1805,6 +1817,7 @@ class JarvisConfig:
     compression: CompressionConfig = field(default_factory=CompressionConfig)
     skills: SkillsConfig = field(default_factory=SkillsConfig)
     digest: DigestConfig = field(default_factory=DigestConfig)
+    safe_mode: SafeModeConfig = field(default_factory=SafeModeConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
