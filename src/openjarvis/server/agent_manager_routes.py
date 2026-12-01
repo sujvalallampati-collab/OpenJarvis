@@ -66,10 +66,14 @@ def _start_managed_worker(app_state: Any, target: Any, *, name: str) -> Any:
 
     def _run() -> None:
         try:
-            # A stop may race with thread startup after the check above.
-            if EMERGENCY_STOP.is_stopped():
-                return
-            context.run(target)
+            with EMERGENCY_STOP.action(name) as cancel_event:
+                # A stop may race with thread startup after the check above.
+                if cancel_event.is_set() or EMERGENCY_STOP.is_stopped():
+                    return
+                context.run(target)
+        except RuntimeError:
+            # The shared stop may arrive between thread creation and entry.
+            return
         finally:
             with lock:
                 workers.discard(thread)
