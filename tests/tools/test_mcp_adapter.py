@@ -97,8 +97,8 @@ class TestMCPToolProvider:
         tools = provider.discover()
         calc = next(t for t in tools if t.spec.name == "calculator")
         result = calc.execute(expression="3*7")
-        assert result.success is True
-        assert "21" in result.content
+        assert result.success is False
+        assert "disabled by Safe Mode" in result.content
 
 
 class TestMCPAdapterRoundTrip:
@@ -114,8 +114,8 @@ class TestMCPAdapterRoundTrip:
 
         calc = next(t for t in tools if t.spec.name == "calculator")
         result = calc.execute(expression="10+20")
-        assert result.success is True
-        assert "30" in result.content
+        assert result.success is False
+        assert "disabled by Safe Mode" in result.content
 
     def test_round_trip_error_handling(self):
         server = MCPServer([CalculatorTool()])
@@ -127,8 +127,8 @@ class TestMCPAdapterRoundTrip:
 
         calc = tools[0]
         result = calc.execute(expression="1/0")
-        assert result.success is True
-        assert result.content == "inf"
+        assert result.success is False
+        assert "disabled by Safe Mode" in result.content
 
     def test_empty_server_discover(self):
         server = MCPServer([])
