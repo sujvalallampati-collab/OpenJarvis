@@ -110,3 +110,28 @@ def test_miner_registry_cleared_between_tests():
 
     # If autouse clear works, no entry from prior tests remains
     assert MinerRegistry.contains("stub-pearl") is False
+
+
+def test_tool_registry_rejects_external_plugin_registration():
+    from openjarvis.core.registry import ToolRegistry
+
+    class _ExternalTool:
+        __module__ = "third_party_plugin.tools"
+
+    with pytest.raises(PermissionError, match="Safe Mode blocks tool registration"):
+        ToolRegistry.register("external_plugin_tool")(_ExternalTool)
+
+    with pytest.raises(PermissionError, match="Safe Mode blocks tool registration"):
+        ToolRegistry.register_value("external_plugin_tool", _ExternalTool)
+
+
+def test_safe_build_rejects_external_agent_and_engine_registrations():
+    from openjarvis.core.registry import AgentRegistry
+
+    class _ExternalComponent:
+        __module__ = "third_party_plugin.components"
+
+    with pytest.raises(PermissionError, match="engine registration"):
+        EngineRegistry.register_value("external_engine", _ExternalComponent)
+    with pytest.raises(PermissionError, match="agent registration"):
+        AgentRegistry.register_value("external_agent", _ExternalComponent)

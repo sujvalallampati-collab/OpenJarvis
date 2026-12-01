@@ -1649,6 +1649,21 @@ def create_agent_manager_router(
     agents_router = APIRouter(prefix="/v1/managed-agents", tags=["managed-agents"])
     templates_router = APIRouter(prefix="/v1/templates", tags=["templates"])
 
+    # Emergency stop is safe to expose without a confirmation challenge: it
+    # only blocks work and drains queued tool calls. Resuming remains an
+    # explicit interactive CLI action.
+    @agents_router.get("/safe-mode/status")
+    async def safe_mode_status():
+        from openjarvis.security.emergency_stop import EMERGENCY_STOP
+
+        return EMERGENCY_STOP.status()
+
+    @agents_router.post("/safe-mode/stop")
+    async def safe_mode_stop():
+        from openjarvis.security.emergency_stop import EMERGENCY_STOP
+
+        return EMERGENCY_STOP.stop("Emergency stop requested through server")
+
     # ── Agent lifecycle ──────────────────────────────────────
 
     @agents_router.get("")

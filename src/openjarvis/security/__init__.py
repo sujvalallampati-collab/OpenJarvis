@@ -29,8 +29,12 @@ def setup_security(
 ) -> SecurityContext:
     """Apply security guardrails to an engine based on config.
 
-    Returns a SecurityContext. No-ops if config.security.enabled is False.
+    Returns a SecurityContext. Safe Mode invariants are validated even when
+    optional scanners and capability policies are disabled.
     """
+    from openjarvis.security.runtime import validate_safe_mode_config
+
+    validate_safe_mode_config(config)
     if not config.security.enabled:
         return SecurityContext(engine=engine)
 

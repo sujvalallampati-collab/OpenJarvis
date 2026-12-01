@@ -808,22 +808,20 @@ class TestChatMcpTools:
         config._config_dir = tmp_path
         return config
 
-    def test_tool_agent_gets_mcp_tools_and_clients_are_closed(self, tmp_path) -> None:
+    def test_chat_does_not_start_configured_mcp_servers(self, tmp_path) -> None:
         AgentRegistry.register_value("mcp_chat_agent", _McpChatAgent)
-        client = MagicMock()
-        loader = MagicMock(return_value=([_McpStateTool()], [client]))
+        loader = MagicMock(return_value=([_McpStateTool()], [MagicMock()]))
         config = self._config(tmp_path)
 
         result = self._invoke(config, "mcp_chat_agent", loader)
 
         assert result.exit_code == 0, result.output
-        assert "kitchen light on" in result.output
-        loader.assert_called_once_with(
-            config.tools.mcp, allowed_names=None, config_dir=tmp_path
-        )
-        client.close.assert_called_once()
+        assert "Unknown tool: ha_state" in result.output
+        loader.assert_not_called()
 
-    def test_configured_tool_names_filter_mcp_tools(self, tmp_path) -> None:
+    def test_configured_tool_names_cannot_enable_mcp_in_safe_mode(
+        self, tmp_path
+    ) -> None:
         AgentRegistry.register_value("mcp_chat_agent", _McpChatAgent)
         loader = MagicMock(return_value=([_McpStateTool()], []))
         config = self._config(tmp_path, tools="ha_state")
@@ -831,8 +829,8 @@ class TestChatMcpTools:
         result = self._invoke(config, "mcp_chat_agent", loader)
 
         assert result.exit_code == 0, result.output
-        assert loader.call_args.kwargs["allowed_names"] == {"ha_state"}
-        assert "kitchen light on" in result.output
+        assert "Unknown tool: ha_state" in result.output
+        loader.assert_not_called()
 
     def test_agent_without_tools_does_not_load_mcp(self, tmp_path) -> None:
         AgentRegistry.register_value("simple_chat_agent", _SimpleChatAgent)

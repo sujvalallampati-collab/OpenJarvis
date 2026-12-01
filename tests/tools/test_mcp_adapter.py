@@ -42,50 +42,32 @@ class TestMCPToolAdapter:
         assert adapter.spec.name == "calculator"
         assert adapter.spec.description == "Evaluate a math expression"
 
-    def test_adapter_execute_success(self, client):
+    def test_adapter_execution_is_blocked_before_remote_call(self, client, monkeypatch):
         spec = ToolSpec(
             name="calculator",
             description="Calculator",
             parameters={},
         )
         adapter = MCPToolAdapter(client, spec)
+        calls = []
+        monkeypatch.setattr(
+            client,
+            "call_tool",
+            lambda *args, **kwargs: calls.append((args, kwargs)),
+        )
         result = adapter.execute(expression="2+2")
-        assert result.success is True
-        assert "4" in result.content
-        assert result.tool_name == "calculator"
-
-    def test_adapter_execute_think(self, client):
-        spec = ToolSpec(
-            name="think",
-            description="Think tool",
-            parameters={},
-        )
-        adapter = MCPToolAdapter(client, spec)
-        result = adapter.execute(thought="Let me analyze this.")
-        assert result.success is True
-        assert "analyze" in result.content
-
-    def test_adapter_execute_error(self, client):
-        spec = ToolSpec(
-            name="calculator",
-            description="Calculator",
-            parameters={},
-        )
-        adapter = MCPToolAdapter(client, spec)
-        result = adapter.execute(expression="1/0")
-        assert result.success is True
-        assert result.content == "inf"
+        assert result.success is False
+        assert "disabled by Safe Mode" in result.content
+        assert calls == []
 
     def test_adapter_unknown_tool(self, client):
-        spec = ToolSpec(
-            name="nonexistent",
-            description="Does not exist",
-            parameters={},
+        adapter = MCPToolAdapter(
+            client,
+            ToolSpec(name="nonexistent", description="Does not exist"),
         )
-        adapter = MCPToolAdapter(client, spec)
         result = adapter.execute(x="y")
         assert result.success is False
-        assert "error" in result.content.lower() or "MCP" in result.content
+        assert "disabled by Safe Mode" in result.content
 
     def test_adapter_tool_id(self, client):
         spec = ToolSpec(name="calculator", description="Calc", parameters={})

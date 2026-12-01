@@ -128,6 +128,7 @@ def _maybe_register_mining_sidecar_engine() -> None:
         "VllmPearlMiningEngine",
         (_OpenAICompatibleEngine,),
         {
+            "__module__": __name__,
             "engine_id": "vllm-pearl-mining",
             "_default_host": base_url,
             "_api_prefix": api_prefix,
@@ -150,10 +151,9 @@ def discover_engines(config: JarvisConfig) -> List[Tuple[str, InferenceEngine]]:
     # healthy.sort() below normalizes order, so completion order is
     # irrelevant and the result is identical to the serial version (#263).
     keys = list(EngineRegistry.keys())
-    safe_mode = getattr(config, "safe_mode", None)
-    local_only = bool(
-        getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False)
-    )
+    # Local-only inference is a safe-build invariant and cannot be disabled
+    # by a manually constructed or overridden config object.
+    local_only = True
 
     def _probe(key: str) -> Tuple[str, InferenceEngine] | None:
         try:
@@ -224,10 +224,9 @@ def get_engine(
     def _usable(engine: InferenceEngine) -> bool:
         return engine.health() and (model is None or engine.can_serve(model))
 
-    safe_mode = getattr(config, "safe_mode", None)
-    local_only = bool(
-        getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False)
-    )
+    # Local-only inference is a safe-build invariant and cannot be disabled
+    # by a manually constructed or overridden config object.
+    local_only = True
 
     if engine_key:
         if not EngineRegistry.contains(engine_key):

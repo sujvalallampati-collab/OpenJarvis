@@ -2149,6 +2149,7 @@ def load_config(path: Optional[Path] = None) -> JarvisConfig:
             "system_prompt",
             "compression",
             "skills",
+            "safe_mode",
         )
         for section_name in top_sections:
             if section_name in data:
@@ -2178,6 +2179,11 @@ def load_config(path: Optional[Path] = None) -> JarvisConfig:
 
         # Mining: dedicated parser for tagged-union submit_target
         cfg.mining = _parse_mining_section(data)
+
+    # Validate the same invariants used by programmatic/server entry points.
+    from openjarvis.security.runtime import validate_safe_mode_config
+
+    validate_safe_mode_config(cfg)
 
     # Apply profile even without a config file (in case defaults set one)
     if not config_path.exists() and cfg.security.profile:

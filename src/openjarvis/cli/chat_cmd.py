@@ -38,6 +38,10 @@ def _load_mcp_tools(
     the session and close them on exit.  Never fatal: chat keeps working with
     its built-in tools when an MCP server is unreachable.
     """
+    # Do not even start external MCP transports in the safe build.
+    if getattr(getattr(config, "safe_mode", None), "enabled", True):
+        return [], []
+
     try:
         from openjarvis.mcp.loader import load_mcp_tools_from_config
 
@@ -288,6 +292,7 @@ def chat(
                     def _confirm(prompt: str) -> bool:
                         return two_step_console_confirmation(prompt)
 
+                    _confirm.__openjarvis_two_step__ = True
                     kwargs["interactive"] = True
                     kwargs["confirm_callback"] = _confirm
 
@@ -417,6 +422,10 @@ def chat(
 
     # REPL loop
     while True:
+        from openjarvis.security.emergency_stop import EMERGENCY_STOP
+
+        if EMERGENCY_STOP.is_stopped():
+            console.print("[bold red]STOPPED — new actions are blocked.[/bold red]")
         for note in _notifications.diff(get_status()):
             console.print(f"[dim cyan]{note}[/dim cyan]")
 
@@ -430,7 +439,8 @@ def chat(
                 continue  # nothing heard, loop again
             user_input = result
         else:
-            user_input = _read_input()
+            prompt = "You [STOPPED]> " if EMERGENCY_STOP.is_stopped() else "You> "
+            user_input = _read_input(prompt)
             if user_input is None:
                 console.print("\n[dim]Goodbye![/dim]")
                 break
@@ -443,6 +453,18 @@ def chat(
         if cmd in ("/quit", "/exit", "/q"):
             console.print("[dim]Goodbye![/dim]")
             break
+        elif cmd == "/stop":
+            status = EMERGENCY_STOP.stop("Stopped from interactive chat")
+            console.print(
+                f"[bold red]STOPPED — new actions are blocked. "
+                f"Cancelled {status['cancelled_queued_actions']} queued action(s). "
+                "Already-running actions may continue.[/bold red]"
+            )
+            continue
+        elif cmd == "/resume":
+            EMERGENCY_STOP.resume()
+            console.print("[yellow]Running again. Safe Mode still applies.[/yellow]")
+            continue
         elif cmd == "/clear":
             history = []
             if system_prompt:
@@ -470,6 +492,8 @@ def chat(
                 "  /model        — show model info\n"
                 "  /runtime      — Ollama context + GPU offload for this session\n"
                 "  /history      — show conversation\n"
+                "  /stop         — block new actions and cancel queued work\n"
+                "  /resume       — deliberately restart action processing\n"
                 "  /help         — this message"
             )
             continue
@@ -562,7 +586,12 @@ def chat(
                 source="cli.chat",
             )
         except KeyboardInterrupt:
-            console.print("\n[dim]Generation interrupted.[/dim]")
+            status = EMERGENCY_STOP.stop("Interrupted during generation")
+            console.print(
+                "\n[bold red]STOPPED — queued actions were cancelled. "
+                f"{status['cancelled_queued_actions']} queued action(s) cancelled. "
+                "Already-running actions may continue.[/bold red]"
+            )
         except Exception as exc:
             console.print(f"\n[red]Error: {exc}[/red]\n")
 

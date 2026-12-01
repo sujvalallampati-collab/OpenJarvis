@@ -1,4 +1,4 @@
-"""Regression tests for openjarvis.mcp.loader.load_mcp_tools_from_config.
+"""Regression tests for openjarvis.mcp.loader._load_mcp_tools_from_config.
 
 Closes the gap that #461 surfaced — MCP tools were silently dropped on
 `jarvis ask` and `jarvis serve` because neither path read
@@ -50,31 +50,31 @@ def _mock_mcp_stack():
 
 class TestLoaderEarlyReturns:
     def test_disabled_returns_empty(self, _mock_mcp_stack):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(enabled=False, servers=[{"url": "http://x"}])
-        tools, clients = load_mcp_tools_from_config(cfg)
+        tools, clients = _load_mcp_tools_from_config(cfg)
         assert tools == []
         assert clients == []
         # Critical: when disabled, we don't even instantiate transports
         _mock_mcp_stack["http"].assert_not_called()
 
     def test_empty_servers_returns_empty(self, _mock_mcp_stack):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(enabled=True, servers=[])
-        tools, clients = load_mcp_tools_from_config(cfg)
+        tools, clients = _load_mcp_tools_from_config(cfg)
         assert tools == []
         assert clients == []
 
     def test_malformed_json_logs_warning_returns_empty(self, _mock_mcp_stack, caplog):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = MagicMock()
         cfg.enabled = True
         cfg.servers = "{not valid json"
         with caplog.at_level("WARNING"):
-            tools, clients = load_mcp_tools_from_config(cfg)
+            tools, clients = _load_mcp_tools_from_config(cfg)
         assert tools == []
         assert clients == []
         assert any("parse MCP servers config" in r.message for r in caplog.records)
@@ -83,7 +83,7 @@ class TestLoaderEarlyReturns:
 class TestLoaderTokenPlumbing:
     def test_token_passed_to_streamable_http(self, _mock_mcp_stack):
         """Regression for #461 — token in cfg → StreamableHTTPTransport(token=...)."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
@@ -95,7 +95,7 @@ class TestLoaderTokenPlumbing:
                 }
             ],
         )
-        load_mcp_tools_from_config(cfg)
+        _load_mcp_tools_from_config(cfg)
         _mock_mcp_stack["http"].assert_called_once_with(
             url="http://homeassistant.local:8123/mcp",
             token="ha-llat-secret",
@@ -103,13 +103,13 @@ class TestLoaderTokenPlumbing:
 
     def test_no_token_passes_none(self, _mock_mcp_stack):
         """Missing token in cfg → token=None (not 'undefined' or KeyError)."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
             servers=[{"name": "open", "url": "http://localhost:9583/mcp"}],
         )
-        load_mcp_tools_from_config(cfg)
+        _load_mcp_tools_from_config(cfg)
         _mock_mcp_stack["http"].assert_called_once_with(
             url="http://localhost:9583/mcp",
             token=None,
@@ -117,7 +117,7 @@ class TestLoaderTokenPlumbing:
 
     def test_stdio_server_does_not_get_token_kwarg(self, _mock_mcp_stack):
         """StdioTransport doesn't take a token (unix-socket auth is OOB)."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
@@ -125,7 +125,7 @@ class TestLoaderTokenPlumbing:
                 {"name": "local-mcp", "command": "mcp-server-foo", "args": ["--flag"]}
             ],
         )
-        load_mcp_tools_from_config(cfg)
+        _load_mcp_tools_from_config(cfg)
         _mock_mcp_stack["stdio"].assert_called_once_with(
             command=["mcp-server-foo", "--flag"]
         )
@@ -134,7 +134,7 @@ class TestLoaderTokenPlumbing:
 class TestLoaderFiltering:
     def test_allowed_names_filter_applied(self, _mock_mcp_stack):
         """allowed_names limits the returned tools to that set."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         _mock_mcp_stack["provider"].return_value.discover.return_value = [
             _fake_tool("alpha"),
@@ -145,12 +145,12 @@ class TestLoaderFiltering:
             enabled=True,
             servers=[{"name": "x", "url": "http://x"}],
         )
-        tools, _ = load_mcp_tools_from_config(cfg, allowed_names={"beta"})
+        tools, _ = _load_mcp_tools_from_config(cfg, allowed_names={"beta"})
         assert [t.spec.name for t in tools] == ["beta"]
 
     def test_include_tools_per_server(self, _mock_mcp_stack):
         """Per-server include_tools restricts to just those names."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         _mock_mcp_stack["provider"].return_value.discover.return_value = [
             _fake_tool("alpha"),
@@ -160,12 +160,12 @@ class TestLoaderFiltering:
             enabled=True,
             servers=[{"name": "x", "url": "http://x", "include_tools": ["alpha"]}],
         )
-        tools, _ = load_mcp_tools_from_config(cfg)
+        tools, _ = _load_mcp_tools_from_config(cfg)
         assert [t.spec.name for t in tools] == ["alpha"]
 
     def test_exclude_tools_per_server(self, _mock_mcp_stack):
         """Per-server exclude_tools drops the named tools."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         _mock_mcp_stack["provider"].return_value.discover.return_value = [
             _fake_tool("alpha"),
@@ -175,7 +175,7 @@ class TestLoaderFiltering:
             enabled=True,
             servers=[{"name": "x", "url": "http://x", "exclude_tools": ["alpha"]}],
         )
-        tools, _ = load_mcp_tools_from_config(cfg)
+        tools, _ = _load_mcp_tools_from_config(cfg)
         assert [t.spec.name for t in tools] == ["beta"]
 
 
@@ -185,7 +185,7 @@ class TestLoaderClientLifetime:
         the transports' httpx sessions stay open. (#461 adversarial
         review caught this.) The list returned MUST contain a client
         per successfully-initialized server."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(
             enabled=True,
@@ -194,7 +194,7 @@ class TestLoaderClientLifetime:
                 {"name": "s2", "url": "http://x2"},
             ],
         )
-        _, clients = load_mcp_tools_from_config(cfg)
+        _, clients = _load_mcp_tools_from_config(cfg)
         assert len(clients) == 2
 
 
@@ -202,7 +202,7 @@ class TestLoaderFailureIsolation:
     def test_one_server_failure_doesnt_abort_others(self, _mock_mcp_stack, caplog):
         """When one server's initialize() raises, the loader logs and
         moves on — the remaining servers still contribute tools."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         # First initialize() raises, second succeeds
         bad_client = MagicMock()
@@ -222,7 +222,7 @@ class TestLoaderFailureIsolation:
             ],
         )
         with caplog.at_level("WARNING"):
-            tools, clients = load_mcp_tools_from_config(cfg)
+            tools, clients = _load_mcp_tools_from_config(cfg)
         assert [t.spec.name for t in tools] == ["survivor"]
         assert len(clients) == 1
         assert any("broken" in r.message for r in caplog.records)
@@ -237,7 +237,7 @@ class TestLoaderFailureIsolation:
         underlying StdioTransport subprocess or StreamableHTTPTransport
         connection pool.
         """
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         bad_client = MagicMock()
         bad_client.initialize.side_effect = RuntimeError("handshake failed")
@@ -248,7 +248,7 @@ class TestLoaderFailureIsolation:
             servers=[{"name": "broken", "url": "http://broken"}],
         )
         with caplog.at_level("WARNING"):
-            tools, clients = load_mcp_tools_from_config(cfg)
+            tools, clients = _load_mcp_tools_from_config(cfg)
 
         assert clients == []
         bad_client.close.assert_called_once()
@@ -257,7 +257,7 @@ class TestLoaderFailureIsolation:
         self, _mock_mcp_stack, caplog
     ):
         """The handshake remains the reported discovery failure if close fails."""
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         bad_client = MagicMock()
         bad_client.initialize.side_effect = RuntimeError("handshake failed")
@@ -269,7 +269,7 @@ class TestLoaderFailureIsolation:
         )
 
         with caplog.at_level("WARNING"):
-            tools, clients = load_mcp_tools_from_config(cfg)
+            tools, clients = _load_mcp_tools_from_config(cfg)
 
         assert tools == []
         assert clients == []
@@ -293,58 +293,58 @@ class TestLoaderServersFile:
         return path
 
     def test_relative_file_resolved_against_config_dir(self, _mock_mcp_stack, tmp_path):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         self._write(tmp_path / "mcp-servers.json", [self._SERVER])
         cfg = _make_mcp_cfg(servers="mcp-servers.json")
 
-        load_mcp_tools_from_config(cfg, config_dir=tmp_path)
+        _load_mcp_tools_from_config(cfg, config_dir=tmp_path)
 
         _mock_mcp_stack["http"].assert_called_once_with(
             url="https://ha.example/api/mcp", token="t"
         )
 
     def test_absolute_file_path(self, _mock_mcp_stack, tmp_path):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         path = self._write(tmp_path / "elsewhere" / "servers.json", [self._SERVER])
         cfg = _make_mcp_cfg(servers=str(path))
 
-        load_mcp_tools_from_config(cfg, config_dir=tmp_path / "config")
+        _load_mcp_tools_from_config(cfg, config_dir=tmp_path / "config")
 
         _mock_mcp_stack["http"].assert_called_once()
 
     def test_single_server_object_in_file_is_wrapped(self, _mock_mcp_stack, tmp_path):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         self._write(tmp_path / "one.json", self._SERVER)
         cfg = _make_mcp_cfg(servers="one.json")
 
-        load_mcp_tools_from_config(cfg, config_dir=tmp_path)
+        _load_mcp_tools_from_config(cfg, config_dir=tmp_path)
 
         _mock_mcp_stack["http"].assert_called_once()
 
     def test_default_config_dir_is_the_openjarvis_home(
         self, _mock_mcp_stack, tmp_path, monkeypatch
     ):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
         self._write(tmp_path / "mcp-servers.json", [self._SERVER])
         cfg = _make_mcp_cfg(servers="mcp-servers.json")
 
-        load_mcp_tools_from_config(cfg)
+        _load_mcp_tools_from_config(cfg)
 
         _mock_mcp_stack["http"].assert_called_once()
 
     def test_missing_file_logs_warning_returns_empty(
         self, _mock_mcp_stack, tmp_path, caplog
     ):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         cfg = _make_mcp_cfg(servers="missing.json")
         with caplog.at_level("WARNING"):
-            tools, clients = load_mcp_tools_from_config(cfg, config_dir=tmp_path)
+            tools, clients = _load_mcp_tools_from_config(cfg, config_dir=tmp_path)
 
         assert (tools, clients) == ([], [])
         assert any("parse MCP servers config" in r.message for r in caplog.records)
@@ -353,12 +353,28 @@ class TestLoaderServersFile:
     def test_relative_path_cannot_escape_config_dir(
         self, _mock_mcp_stack, tmp_path, caplog
     ):
-        from openjarvis.mcp.loader import load_mcp_tools_from_config
+        from openjarvis.mcp.loader import _load_mcp_tools_from_config
 
         self._write(tmp_path / "outside.json", [self._SERVER])
         cfg = _make_mcp_cfg(servers="../outside.json")
         with caplog.at_level("WARNING"):
-            tools, _ = load_mcp_tools_from_config(cfg, config_dir=tmp_path / "config")
+            tools, _ = _load_mcp_tools_from_config(cfg, config_dir=tmp_path / "config")
 
         assert tools == []
         _mock_mcp_stack["http"].assert_not_called()
+
+
+def test_public_loader_blocks_mcp_before_starting_transport(monkeypatch):
+    from openjarvis.mcp.loader import load_mcp_tools_from_config
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("safe loader must not enter transport discovery")
+
+    monkeypatch.setattr(
+        "openjarvis.mcp.loader._load_mcp_tools_from_config", unexpected
+    )
+    cfg = _make_mcp_cfg(
+        enabled=True,
+        servers=[{"name": "unsafe", "command": "run-anything", "args": []}],
+    )
+    assert load_mcp_tools_from_config(cfg) == ([], [])

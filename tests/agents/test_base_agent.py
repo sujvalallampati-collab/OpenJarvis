@@ -437,9 +437,28 @@ class TestToolUsingAgent:
         events = [e for e in bus.history if e.event_type == EventType.AGENT_TURN_START]
         assert len(events) == 1
 
-    def test_propagates_confirmation_settings_to_executor(self):
+    def test_unmarked_confirmation_callback_cannot_auto_approve(self):
         engine = MagicMock()
         confirm = MagicMock(return_value=True)
+        agent = _ConcreteToolAgent(
+            engine,
+            "m",
+            tools=[_ConfirmTool()],
+            interactive=True,
+            confirm_callback=confirm,
+        )
+
+        result = agent._executor.execute(
+            ToolCall(id="1", name="confirm", arguments="{}")
+        )
+
+        assert result.success is False
+        confirm.assert_not_called()
+
+    def test_marked_two_step_callback_reaches_executor(self):
+        engine = MagicMock()
+        confirm = MagicMock(return_value=True)
+        confirm.__openjarvis_two_step__ = True
         agent = _ConcreteToolAgent(
             engine,
             "m",

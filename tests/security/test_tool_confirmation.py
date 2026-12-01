@@ -74,25 +74,43 @@ class TestToolConfirmation:
 
     def test_requires_confirmation_denied(self) -> None:
         """Tool requiring confirmation, callback returns False → denied."""
+        def deny_after_second_step(_: str) -> bool:
+            return False
+
+        deny_after_second_step.__openjarvis_two_step__ = True
         executor = ToolExecutor(
             [_DangerousTool()],
             interactive=True,
-            confirm_callback=lambda _: False,
+            confirm_callback=deny_after_second_step,
         )
         call = ToolCall(id="1", name="dangerous", arguments="{}")
         result = executor.execute(call)
         assert result.success is False
         assert "denied by user" in result.content
 
-    def test_requires_confirmation_approved(self) -> None:
-        """Tool requiring confirmation, callback returns True → executes."""
+    def test_bare_true_callback_does_not_approve(self) -> None:
+        """A default/one-step boolean callback cannot approve a sensitive action."""
         executor = ToolExecutor(
             [_DangerousTool()],
             interactive=True,
             confirm_callback=lambda _: True,
         )
-        call = ToolCall(id="1", name="dangerous", arguments="{}")
-        result = executor.execute(call)
+        result = executor.execute(ToolCall(id="1", name="dangerous", arguments="{}"))
+        assert result.success is False
+        assert "requires confirmation" in result.content
+
+    def test_marked_second_confirmation_callback_approves(self) -> None:
+        """Only the explicit two-step confirmation integration can approve."""
+        def confirm(_: str) -> bool:
+            return True
+
+        confirm.__openjarvis_two_step__ = True
+        executor = ToolExecutor(
+            [_DangerousTool()],
+            interactive=True,
+            confirm_callback=confirm,
+        )
+        result = executor.execute(ToolCall(id="1", name="dangerous", arguments="{}"))
         assert result.success is True
         assert result.content == "executed!"
 
@@ -126,6 +144,7 @@ class TestToolConfirmation:
             received.append(msg)
             return True
 
+        capture.__openjarvis_two_step__ = True
         executor = ToolExecutor(
             [_DangerousTool()],
             interactive=True,

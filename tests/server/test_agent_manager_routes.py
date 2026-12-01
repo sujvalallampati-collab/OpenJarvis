@@ -45,6 +45,46 @@ class TestAgentManagerRoutes:
             app.include_router(r)
         return TestClient(app)
 
+
+    def test_emergency_stop_blocks_actions_until_explicit_resume(self, client):
+        from openjarvis.core.types import ToolCall, ToolResult
+        from openjarvis.security.emergency_stop import EMERGENCY_STOP
+        from openjarvis.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+
+        class _Action(BaseTool):
+            tool_id = "server_stop_test"
+
+            @property
+            def spec(self):
+                return ToolSpec(name=self.tool_id, description="test action")
+
+            def execute(self, **params):
+                return ToolResult(tool_name=self.tool_id, content="ran", success=True)
+
+        try:
+            status = client.get("/v1/managed-agents/safe-mode/status")
+            assert status.status_code == 200
+            assert status.json()["stopped"] is False
+
+            stopped = client.post("/v1/managed-agents/safe-mode/stop")
+            assert stopped.status_code == 200
+            assert stopped.json()["stopped"] is True
+
+            result = ToolExecutor([_Action()]).execute(
+                ToolCall(id="stopped", name="server_stop_test", arguments="{}")
+            )
+            assert result.success is False
+            assert "STOPPED" in result.content
+
+            # Only the explicit resume control restores action processing.
+            EMERGENCY_STOP.resume()
+            result = ToolExecutor([_Action()]).execute(
+                ToolCall(id="resumed", name="server_stop_test", arguments="{}")
+            )
+            assert result.success is True
+        finally:
+            EMERGENCY_STOP.resume()
+
     def test_list_agents_empty(self, client):
         resp = client.get("/v1/managed-agents")
         assert resp.status_code == 200

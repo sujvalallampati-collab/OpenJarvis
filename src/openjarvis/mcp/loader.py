@@ -37,6 +37,18 @@ def load_mcp_tools_from_config(
     allowed_names: Optional[set[str]] = None,
     config_dir: Optional[Path] = None,
 ) -> tuple[list["BaseTool"], list["MCPClient"]]:
+    """Fail closed: MCP processes and tools are disabled by this safe build."""
+    del mcp_cfg, allowed_names, config_dir
+    logger.info("Safe Mode blocks MCP server startup and tool registration")
+    return [], []
+
+
+def _load_mcp_tools_from_config(
+    mcp_cfg: Any,
+    *,
+    allowed_names: Optional[set[str]] = None,
+    config_dir: Optional[Path] = None,
+) -> tuple[list["BaseTool"], list["MCPClient"]]:
     """Load tools from every server in ``mcp_cfg.servers``.
 
     Returns ``(tools, clients)``. ``clients`` is the list of live

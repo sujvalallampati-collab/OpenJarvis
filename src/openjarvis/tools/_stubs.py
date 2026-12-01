@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from openjarvis.core.events import EventBus, EventType
 from openjarvis.core.types import ToolCall, ToolResult
+from openjarvis.security.emergency_stop import EMERGENCY_STOP
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +90,21 @@ class _BoundedToolRunner:
             finally:
                 self._queue.task_done()
 
+    def cancel_pending(self) -> int:
+        """Cancel calls still waiting in the queue."""
+        cancelled = 0
+        while True:
+            try:
+                item = self._queue.get_nowait()
+            except queue.Empty:
+                break
+            if item is not _STOP_WORKER:
+                future, _, _ = item
+                if future.cancel():
+                    cancelled += 1
+            self._queue.task_done()
+        return cancelled
+
     def shutdown(self) -> None:
         """Cancel queued calls without waiting for uncooperative tool code."""
         with self._start_lock:
@@ -110,6 +126,7 @@ class _BoundedToolRunner:
 
 _TOOL_RUNNER = _BoundedToolRunner(_MAX_TOOL_WORKERS, _MAX_PENDING_TOOL_CALLS)
 atexit.register(_TOOL_RUNNER.shutdown)
+EMERGENCY_STOP.register_cancel_callback(_TOOL_RUNNER.cancel_pending)
 
 # ---------------------------------------------------------------------------
 # ToolSpec — metadata describing a tool's interface
@@ -203,7 +220,21 @@ class ToolExecutor:
         boundary_guard: Optional[Any] = None,
         rate_limiter: Optional[Any] = None,
     ) -> None:
-        self._tools: Dict[str, BaseTool] = {t.spec.name: t for t in tools}
+        self._blocked_registrations: set[str] = set()
+        self._tools: Dict[str, BaseTool] = {}
+        for candidate in tools:
+            candidate_name = candidate.spec.name
+            module = type(candidate).__module__
+            trusted = module.startswith(
+                ("openjarvis.tools.", "openjarvis.agents.", "tests.")
+            ) or module == "openjarvis.security.runtime"
+            is_mcp = type(candidate).__name__ == "MCPToolAdapter" or getattr(
+                candidate, "tool_id", ""
+            ) == "mcp_adapter"
+            if is_mcp or not trusted:
+                self._blocked_registrations.add(candidate_name)
+                continue
+            self._tools[candidate_name] = candidate
         self._bus = bus
         self._interactive = interactive
         self._confirm_callback = confirm_callback
@@ -250,6 +281,24 @@ class ToolExecutor:
 
     def execute(self, tool_call: ToolCall) -> ToolResult:
         """Parse arguments, dispatch to tool, measure latency, emit events."""
+        if EMERGENCY_STOP.is_stopped():
+            return ToolResult(
+                tool_name=tool_call.name,
+                content=(
+                    "STOPPED — new actions are blocked. "
+                    "Use the explicit resume control to restart."
+                ),
+                success=False,
+            )
+        if tool_call.name in self._blocked_registrations:
+            return ToolResult(
+                tool_name=tool_call.name,
+                content=(
+                    f"Tool '{tool_call.name}' is blocked by the "
+                    "Safe Mode registration barrier."
+                ),
+                success=False,
+            )
         tool = self._tools.get(tool_call.name)
         if tool is None:
             return ToolResult(
@@ -430,6 +479,12 @@ class ToolExecutor:
             "cancel_scheduled_task",
             "shell_exec",
             "execute_pending_actions",
+            "file_delete",
+            "file_move",
+            "file_overwrite",
+            "purchase",
+            "checkout",
+            "payment",
         }
         # These capabilities are intentionally unavailable in the starter
         # Safe Mode profile, even with a confirmation callback. They can run
@@ -440,6 +495,7 @@ class ToolExecutor:
             "db_query",
             "docker_shell_exec",
             "execute_pending_actions",
+            "apply_patch",
             "gmail_forward",
             "gmail_modify",
             "gmail_reply",
@@ -448,9 +504,47 @@ class ToolExecutor:
             "repl",
             "rlm_repl",
             "schedule_task",
+            "list_scheduled_tasks",
+            "pause_scheduled_task",
+            "resume_scheduled_task",
+            "cancel_scheduled_task",
+            "queue_action",
+            "get_pending_actions",
+            "record_decision",
+            "check_permission",
+            "agent_spawn",
+            "agent_send",
+            "agent_kill",
             "shell_exec",
+            "file_delete",
+            "file_move",
+            "file_overwrite",
+            "purchase",
+            "checkout",
+            "payment",
         }
-        blocked_capabilities = {"code:execute", "system:admin"}
+        blocked_capabilities = {
+            "code:execute",
+            "system:admin",
+            "command:execute",
+            "process:execute",
+            "admin:execute",
+            "shell:execute",
+            "code:run",
+            "subprocess:execute",
+            "background:execute",
+            "background:run",
+            "autonomy:execute",
+            "schedule:create",
+            "task:schedule",
+            "purchase:create",
+            "commerce:purchase",
+            "payment:execute",
+            "payment:charge",
+            "file:delete",
+            "file:destroy",
+            "file:overwrite",
+        }
         if tool_call.name in blocked_names or any(
             (cap.value if hasattr(cap, "value") else cap) in blocked_capabilities
             for cap in required_capabilities
@@ -480,7 +574,13 @@ class ToolExecutor:
             for cap in required_capabilities
         )
         if is_sensitive:
-            if not self._interactive or self._confirm_callback is None:
+            if (
+                not self._interactive
+                or self._confirm_callback is None
+                or getattr(
+                    self._confirm_callback, "__openjarvis_two_step__", False
+                ) is not True
+            ):
                 return ToolResult(
                     tool_name=tool_call.name,
                     content=(
@@ -523,7 +623,15 @@ class ToolExecutor:
         timeout = tool.spec.timeout_seconds or self._default_timeout
         # perf_counter: time.time() is ~16 ms on Windows; fast tools read as 0 s.
         t0 = time.perf_counter()
-        future = _TOOL_RUNNER.submit(tool.execute, **params)
+        future = EMERGENCY_STOP.submit_if_running(
+            lambda: _TOOL_RUNNER.submit(tool.execute, **params)
+        )
+        if future is None and EMERGENCY_STOP.is_stopped():
+            return ToolResult(
+                tool_name=tool_call.name,
+                content="STOPPED — action submission was blocked.",
+                success=False,
+            )
         try:
             if future is None:
                 result = ToolResult(

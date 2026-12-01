@@ -8,6 +8,39 @@ import uuid
 from typing import Any, Dict, Iterable
 
 
+def validate_safe_mode_config(config: Any) -> None:
+    """Reject config objects that weaken the safe-build invariants."""
+    safe_mode = getattr(config, "safe_mode", None)
+    required = {
+        "enabled": True,
+        "local_only": True,
+        "require_two_step_confirmation": True,
+        "deny_code_execution": True,
+        "deny_background_actions": True,
+        "allow_unknown_tools": False,
+    }
+    for name, expected in required.items():
+        if getattr(safe_mode, name, None) is not expected:
+            from openjarvis.core.paths import ConfigurationError
+
+            raise ConfigurationError(
+                f"Safe Mode setting safe_mode.{name} is locked to {expected!r} "
+                "in this safe build."
+            )
+
+    background_enabled = any(
+        bool(getattr(getattr(config, section, None), "enabled", False))
+        for section in ("scheduler", "workflow", "proactive")
+    )
+    if background_enabled:
+        from openjarvis.core.paths import ConfigurationError
+
+        raise ConfigurationError(
+            "Safe Mode denies background execution; scheduler, workflow, and "
+            "proactive services must remain disabled."
+        )
+
+
 def _accepts_kwarg(agent_cls: Any, name: str) -> bool:
     """Return whether ``agent_cls.__init__`` accepts *name*."""
     try:
@@ -203,4 +236,5 @@ __all__ = [
     "authorize_secured_operation",
     "execute_secured_tool",
     "wire_agent_security",
+    "validate_safe_mode_config",
 ]

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import tomllib
+import pytest
 
 from openjarvis.core.config import (
     AgentConfig,
@@ -23,6 +24,7 @@ from openjarvis.core.config import (
     load_config,
     recommend_engine,
 )
+from openjarvis.core.paths import ConfigurationError
 
 
 class TestDefaults:
@@ -82,6 +84,56 @@ class TestRecommendEngine:
 
 
 class TestTomlLoading:
+    def test_safe_mode_settings_load_and_cannot_be_weakened(
+        self, tmp_path: Path
+    ) -> None:
+        enabled = tmp_path / "safe.toml"
+        enabled.write_text(
+            "[safe_mode]\n"
+            "enabled = true\n"
+            "local_only = true\n"
+            "require_two_step_confirmation = true\n"
+            "deny_code_execution = true\n"
+            "deny_background_actions = true\n"
+            "allow_unknown_tools = false\n"
+        )
+        cfg = load_config(enabled)
+        assert cfg.safe_mode.enabled is True
+        assert cfg.safe_mode.local_only is True
+        assert cfg.safe_mode.require_two_step_confirmation is True
+        assert cfg.safe_mode.deny_code_execution is True
+        assert cfg.safe_mode.deny_background_actions is True
+        assert cfg.safe_mode.allow_unknown_tools is False
+
+        weakened = tmp_path / "weakened.toml"
+        weakened.write_text("[safe_mode]\nlocal_only = false\n")
+        with pytest.raises(ConfigurationError, match="locked"):
+            load_config(weakened)
+
+        background = tmp_path / "background.toml"
+        background.write_text("[scheduler]\nenabled = true\n")
+        with pytest.raises(ConfigurationError, match="denies background execution"):
+            load_config(background)
+
+    @pytest.mark.parametrize(
+        ("setting", "value"),
+        [
+            ("enabled", False),
+            ("local_only", False),
+            ("require_two_step_confirmation", False),
+            ("deny_code_execution", False),
+            ("deny_background_actions", False),
+            ("allow_unknown_tools", True),
+        ],
+    )
+    def test_every_safe_mode_setting_is_locked(
+        self, tmp_path: Path, setting: str, value: bool
+    ) -> None:
+        config_path = tmp_path / f"{setting}.toml"
+        config_path.write_text(f"[safe_mode]\\n{setting} = {str(value).lower()}\\n")
+        with pytest.raises(ConfigurationError, match=f"safe_mode.{setting}"):
+            load_config(config_path)
+
     def test_load_missing_file_uses_defaults(self, tmp_path: Path) -> None:
         cfg = load_config(tmp_path / "nonexistent.toml")
         assert isinstance(cfg, JarvisConfig)

@@ -233,8 +233,8 @@ class TestGetEngine:
 
         cfg = JarvisConfig()
         cfg.engine.default = "bad-local"
-        # This test exercises generic fallback behavior. Safe Mode refuses
-        # cross-boundary cloud fallback.
+        # Safe-build inference stays local even if an in-memory config tries
+        # to disable Safe Mode.
         cfg.safe_mode.enabled = False
 
         def _make(k, c):  # noqa: ANN001
@@ -248,9 +248,8 @@ class TestGetEngine:
         ):
             result = get_engine(cfg)
 
-        assert result is not None
-        assert result[0] == "cloud-only"
-        assert "across the local/cloud boundary" in caplog.text
+        assert result is None
+        assert "Safe Mode blocks cloud engine" in caplog.text
 
     def test_skips_engine_that_cannot_serve_model(self) -> None:
         """#532: a healthy engine that can't serve the requested model is

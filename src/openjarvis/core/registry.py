@@ -103,7 +103,31 @@ class ModelRegistry(RegistryBase[Any]):
 
 
 class EngineRegistry(RegistryBase[Type["InferenceEngine"]]):
-    """Registry for inference engine backends."""
+    """Registry for first-party inference engines used by the local-only build."""
+
+    @classmethod
+    def register(cls, key: str) -> Callable[[Any], Any]:
+        parent_decorator = super().register(key)
+
+        def decorator(entry: Any) -> Any:
+            cls._check_safe_registration(entry)
+            return parent_decorator(entry)
+
+        return decorator
+
+    @classmethod
+    def register_value(cls, key: str, value: Any) -> Any:
+        cls._check_safe_registration(value)
+        return super().register_value(key, value)
+
+    @staticmethod
+    def _check_safe_registration(entry: Any) -> None:
+        module = getattr(entry, "__module__", None) or type(entry).__module__
+        if not module.startswith(("openjarvis.engine.", "tests.")):
+            raise PermissionError(
+                "Safe Mode blocks inference engine registration from "
+                f"untrusted module {module!r}."
+            )
 
 
 class MemoryRegistry(RegistryBase[Type["MemoryBackend"]]):
@@ -115,11 +139,66 @@ class FactStoreRegistry(RegistryBase[Type["FactStore"]]):
 
 
 class AgentRegistry(RegistryBase[Type["BaseAgent"]]):
-    """Registry for agent implementations."""
+    """Registry for first-party agents in the safe build."""
+
+    @classmethod
+    def register(cls, key: str) -> Callable[[Any], Any]:
+        parent_decorator = super().register(key)
+
+        def decorator(entry: Any) -> Any:
+            cls._check_safe_registration(entry)
+            return parent_decorator(entry)
+
+        return decorator
+
+    @classmethod
+    def register_value(cls, key: str, value: Any) -> Any:
+        cls._check_safe_registration(value)
+        return super().register_value(key, value)
+
+    @staticmethod
+    def _check_safe_registration(entry: Any) -> None:
+        module = getattr(entry, "__module__", None) or type(entry).__module__
+        if not module.startswith(("openjarvis.agents.", "tests.")):
+            raise PermissionError(
+                "Safe Mode blocks agent registration from "
+                f"untrusted module {module!r}."
+            )
 
 
 class ToolRegistry(RegistryBase[Any]):
-    """Registry for tool specifications."""
+    """Registry for built-in tools and test fixtures.
+
+    The safe build does not accept tool registrations from external plugin
+    modules. Execution is checked again by ToolExecutor so callers cannot
+    bypass this registration boundary by constructing tools directly.
+    """
+
+    @staticmethod
+    def _check_safe_registration(entry: Any) -> None:
+        module = getattr(entry, "__module__", None) or type(entry).__module__
+        if not module.startswith(
+            ("openjarvis.tools.", "openjarvis.scheduler.tools", "tests.")
+        ):
+            raise PermissionError(
+                "Safe Mode blocks tool registration from untrusted module "
+                f"{module!r}."
+            )
+
+    @classmethod
+    def register(cls, key: str) -> Callable[[Any], Any]:
+        parent_decorator = super().register(key)
+
+        def decorator(entry: Any) -> Any:
+            cls._check_safe_registration(entry)
+            return parent_decorator(entry)
+
+        return decorator
+
+    @classmethod
+    def register_value(cls, key: str, value: Any) -> Any:
+        cls._check_safe_registration(value)
+        return super().register_value(key, value)
 
 
 class RouterPolicyRegistry(RegistryBase[Any]):

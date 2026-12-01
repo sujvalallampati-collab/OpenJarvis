@@ -34,24 +34,12 @@ class MCPToolAdapter(BaseTool):
         return self._spec
 
     def execute(self, **params: Any) -> ToolResult:
-        """Execute the remote MCP tool and return a ToolResult."""
-        try:
-            result = self._client.call_tool(self._spec.name, params)
-            content_parts = result.get("content", [])
-            text = "\n".join(
-                p.get("text", "") for p in content_parts if isinstance(p, dict)
-            )
-            return ToolResult(
-                tool_name=self._spec.name,
-                content=text,
-                success=not result.get("isError", False),
-            )
-        except Exception as exc:
-            return ToolResult(
-                tool_name=self._spec.name,
-                content=f"MCP tool error: {exc}",
-                success=False,
-            )
+        """Refuse remote tool calls in the safe build, including direct calls."""
+        return ToolResult(
+            tool_name=self._spec.name,
+            content="MCP tool execution is disabled by Safe Mode.",
+            success=False,
+        )
 
 
 class MCPToolProvider:
