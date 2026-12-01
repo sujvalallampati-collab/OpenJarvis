@@ -62,9 +62,9 @@ GOOGLE_ALL_SCOPES: List[str] = [
     # calendar (not .readonly) so the proactive agent can accept/decline events.
     "https://www.googleapis.com/auth/calendar",
     "https://www.googleapis.com/auth/contacts.readonly",
-    # gmail.modify (a superset of gmail.readonly) so the proactive agent
-    # can trash and label-modify (archive) emails after user approval.
-    "https://www.googleapis.com/auth/gmail.modify",
+    # Read-only Gmail access. Sending, deleting, and modifying messages are
+    # intentionally excluded from the safe starter profile.
+    "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/tasks.readonly",
 ]
 
