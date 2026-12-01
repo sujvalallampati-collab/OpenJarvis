@@ -90,6 +90,38 @@ class TestChatCommand:
         assert result.exit_code == 0
         assert "/quit" in result.output
 
+    def test_stop_and_resume_commands_use_shared_emergency_state(self, tmp_path) -> None:
+        from openjarvis.security.emergency_stop import EMERGENCY_STOP
+
+        EMERGENCY_STOP._state_path = tmp_path / "cli-stop.marker"
+        engine = MagicMock()
+        engine.engine_id = "mock"
+        config = JarvisConfig()
+        config.intelligence.default_model = "test-model"
+
+        try:
+            with (
+                patch("openjarvis.cli.chat_cmd.load_config", return_value=config),
+                patch("openjarvis.engine.get_engine", return_value=("mock", engine)),
+                patch("openjarvis.intelligence.register_builtin_models"),
+                patch(
+                    "openjarvis.cli._model_switch.tty_wants_model_picker",
+                    return_value=False,
+                ),
+            ):
+                result = CliRunner().invoke(
+                    chat,
+                    ["--model", "test-model"],
+                    input="/stop\n/resume\n/quit\n",
+                )
+
+            assert result.exit_code == 0, result.output
+            assert "STOPPED — new actions are blocked" in result.output
+            assert "Running again. Safe Mode still applies." in result.output
+            assert EMERGENCY_STOP.status()["stopped"] is False
+        finally:
+            EMERGENCY_STOP.resume()
+
     def test_voice_mode_preserves_typed_slash_commands(self) -> None:
         engine = MagicMock()
         engine.engine_id = "mock"
