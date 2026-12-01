@@ -288,7 +288,6 @@ def chat(
                     def _confirm(prompt: str) -> bool:
                         return two_step_console_confirmation(prompt)
 
-
                     kwargs["interactive"] = True
                     kwargs["confirm_callback"] = _confirm
 
