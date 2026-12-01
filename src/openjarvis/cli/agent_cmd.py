@@ -824,10 +824,8 @@ def errors():
 @click.option(
     "--yes/--no-yes",
     "auto_approve",
-    default=True,
-    help="Auto-approve tool execution that would otherwise need confirmation. "
-    "Default: on (suits non-interactive CLI use). Pass --no-yes to require a "
-    "TTY prompt for tools whose ToolSpec sets requires_confirmation=True.",
+    default=False,
+    help="Deprecated compatibility flag. Safe mode never auto-approves actions.",
 )
 def ask(agent_id, message, auto_approve):
     """Ask an agent a question (immediate response)."""
@@ -844,12 +842,9 @@ def ask(agent_id, message, auto_approve):
     # run tools whose ToolSpec sets requires_confirmation=True (e.g. shell_exec,
     # git_*). `executor` is the AgentExecutor; the callback is read in
     # _invoke_agent and propagated to the constructed agent via agent_kwargs.
-    if auto_approve:
-        executor._confirm_callback = lambda _prompt: True
-    else:
-        executor._confirm_callback = lambda prompt: click.confirm(
-            f"\n{prompt}", default=False
-        )
+    from openjarvis.security.approval import two_step_console_confirmation
+
+    executor._confirm_callback = two_step_console_confirmation
     # Run the tick with a live trace rather than blocking in silence — the
     # message we just queued is consumed as this tick's input, so the user
     # sees the agent's searches/tool calls instead of an apparent hang.
