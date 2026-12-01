@@ -133,10 +133,17 @@ def discover_engines(config: JarvisConfig) -> List[Tuple[str, InferenceEngine]]:
     # healthy.sort() below normalizes order, so completion order is
     # irrelevant and the result is identical to the serial version (#263).
     keys = list(EngineRegistry.keys())
+    safe_mode = getattr(config, "safe_mode", None)
+    local_only = bool(getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False))
 
     def _probe(key: str) -> Tuple[str, InferenceEngine] | None:
         try:
+            engine_cls = EngineRegistry.get(key)
+            if local_only and bool(getattr(engine_cls, "is_cloud", False)):
+                return None
             engine = _make_engine(key, config)
+            if local_only and bool(getattr(engine, "is_cloud", False)):
+                return None
             if engine.health():
                 return (key, engine)
         except Exception as exc:
@@ -198,12 +205,22 @@ def get_engine(
     def _usable(engine: InferenceEngine) -> bool:
         return engine.health() and (model is None or engine.can_serve(model))
 
+    safe_mode = getattr(config, "safe_mode", None)
+    local_only = bool(getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False))
+
     if engine_key:
         if not EngineRegistry.contains(engine_key):
             logger.warning("Requested engine %r is not registered", engine_key)
             return None
         try:
+            engine_cls = EngineRegistry.get(engine_key)
+            if local_only and bool(getattr(engine_cls, "is_cloud", False)):
+                logger.error("Safe Mode blocks cloud engine %r", engine_key)
+                return None
             engine = _make_engine(engine_key, config)
+            if local_only and bool(getattr(engine, "is_cloud", False)):
+                logger.error("Safe Mode blocks cloud engine %r", engine_key)
+                return None
             if _usable(engine):
                 return (engine_key, engine)
         except Exception as exc:
@@ -220,9 +237,15 @@ def get_engine(
     if default_key and EngineRegistry.contains(default_key):
         default_cls = EngineRegistry.get(default_key)
         default_is_cloud = bool(getattr(default_cls, "is_cloud", False))
+        if local_only and default_is_cloud:
+            logger.error("Safe Mode blocks cloud default engine %r", default_key)
+            return None
         try:
             engine = _make_engine(default_key, config)
             default_is_cloud = bool(getattr(engine, "is_cloud", default_is_cloud))
+            if local_only and default_is_cloud:
+                logger.error("Safe Mode blocks cloud default engine %r", default_key)
+                return None
             if _usable(engine):
                 return (default_key, engine)
         except Exception as exc:
