@@ -370,9 +370,7 @@ def test_public_loader_blocks_mcp_before_starting_transport(monkeypatch):
     def unexpected(*args, **kwargs):
         raise AssertionError("safe loader must not enter transport discovery")
 
-    monkeypatch.setattr(
-        "openjarvis.mcp.loader._load_mcp_tools_from_config", unexpected
-    )
+    monkeypatch.setattr("openjarvis.mcp.loader._load_mcp_tools_from_config", unexpected)
     cfg = _make_mcp_cfg(
         enabled=True,
         servers=[{"name": "unsafe", "command": "run-anything", "args": []}],

@@ -161,8 +161,7 @@ class AgentRegistry(RegistryBase[Type["BaseAgent"]]):
         module = getattr(entry, "__module__", None) or type(entry).__module__
         if not module.startswith(("openjarvis.agents.", "tests.")):
             raise PermissionError(
-                "Safe Mode blocks agent registration from "
-                f"untrusted module {module!r}."
+                f"Safe Mode blocks agent registration from untrusted module {module!r}."
             )
 
 
@@ -181,8 +180,7 @@ class ToolRegistry(RegistryBase[Any]):
             ("openjarvis.tools.", "openjarvis.scheduler.tools", "tests.")
         ):
             raise PermissionError(
-                "Safe Mode blocks tool registration from untrusted module "
-                f"{module!r}."
+                f"Safe Mode blocks tool registration from untrusted module {module!r}."
             )
 
     @classmethod

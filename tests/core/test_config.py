@@ -549,9 +549,7 @@ class TestSchedulerConfig:
             "[scheduler]\nenabled = true\npoll_interval = 30\n"
             'db_path = "/tmp/sched.db"\n'
         )
-        with pytest.raises(
-            ConfigurationError, match="denies background execution"
-        ):
+        with pytest.raises(ConfigurationError, match="denies background execution"):
             load_config(toml_file)
 
 

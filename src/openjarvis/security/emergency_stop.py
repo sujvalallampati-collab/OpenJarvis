@@ -4,6 +4,7 @@ Stopping is immediate for new submissions and cancels work that is still queued.
 Python cannot safely terminate a function that is already running in a thread;
 the status therefore reports in-flight work as non-cancellable.
 """
+
 from __future__ import annotations
 
 import threading
