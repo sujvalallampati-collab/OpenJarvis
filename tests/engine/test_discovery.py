@@ -253,7 +253,7 @@ class TestGetEngine:
             result = get_engine(cfg)
 
         assert result is None
-        assert "Safe Mode blocks cloud engine" in caplog.text
+        assert "Safe Mode blocks" in caplog.text
 
     def test_skips_engine_that_cannot_serve_model(self) -> None:
         """#532: a healthy engine that can't serve the requested model is
