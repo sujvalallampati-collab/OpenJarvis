@@ -192,7 +192,13 @@ def test_shell_execution_is_blocked_even_with_approval_callback() -> None:
         interactive=True,
         confirm_callback=lambda prompt: approvals.append(prompt) or True,
     )
-    result = executor.execute(ToolCall(id="shell-1", name="shell_exec", arguments='{"command":"whoami"}'))
+    result = executor.execute(
+        ToolCall(
+            id="shell-1",
+            name="shell_exec",
+            arguments='{"command":"whoami"}',
+        )
+    )
     assert result.success is False
     assert "disabled by Safe Mode" in result.content
     assert approvals == []
