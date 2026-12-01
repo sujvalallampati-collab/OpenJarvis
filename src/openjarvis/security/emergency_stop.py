@@ -284,10 +284,7 @@ class EmergencyStopController:
         with self._lock:
             shared_reason = self._shared_reason()
             stopped = self._local_stopped or shared_reason is not None
-            reason = (
-                shared_reason
-                or (self._reason if self._local_stopped else "")
-            )
+            reason = shared_reason or (self._reason if self._local_stopped else "")
             return {
                 "stopped": stopped,
                 "reason": reason,
