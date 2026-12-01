@@ -225,12 +225,14 @@ class ToolExecutor:
         for candidate in tools:
             candidate_name = candidate.spec.name
             module = type(candidate).__module__
-            trusted = module.startswith(
-                ("openjarvis.tools.", "openjarvis.agents.", "tests.")
-            ) or module == "openjarvis.security.runtime"
-            is_mcp = type(candidate).__name__ == "MCPToolAdapter" or getattr(
-                candidate, "tool_id", ""
-            ) == "mcp_adapter"
+            trusted = (
+                module.startswith(("openjarvis.tools.", "openjarvis.agents.", "tests."))
+                or module == "openjarvis.security.runtime"
+            )
+            is_mcp = (
+                type(candidate).__name__ == "MCPToolAdapter"
+                or getattr(candidate, "tool_id", "") == "mcp_adapter"
+            )
             if is_mcp or not trusted:
                 self._blocked_registrations.add(candidate_name)
                 continue

@@ -74,6 +74,7 @@ class TestToolConfirmation:
 
     def test_requires_confirmation_denied(self) -> None:
         """Tool requiring confirmation, callback returns False → denied."""
+
         def deny_after_second_step(_: str) -> bool:
             return False
 
@@ -101,6 +102,7 @@ class TestToolConfirmation:
 
     def test_marked_second_confirmation_callback_approves(self) -> None:
         """Only the explicit two-step confirmation integration can approve."""
+
         def confirm(_: str) -> bool:
             return True
 
