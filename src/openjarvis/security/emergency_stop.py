@@ -102,6 +102,13 @@ class EmergencyStopController:
                 elif not shared_reason:
                     self._observed_shared_stopped = False
 
+                for process_id, process in tuple(self._processes.items()):
+                    try:
+                        if process.poll() is not None:
+                            self._processes.pop(process_id, None)
+                    except Exception:
+                        pass
+
                 if not self._actions and not self._processes:
                     self._watcher_thread = None
                     return
