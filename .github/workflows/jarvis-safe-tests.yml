@@ -1,0 +1,74 @@
+name: Jarvis Safe Mode checks
+
+on:
+  push:
+    branches:
+      - jarvis-safe-build
+  pull_request:
+    branches:
+      - jarvis-safe-build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-safe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safe-mode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Install test dependencies
+        run: uv sync --extra dev --extra server
+
+      - name: Lint safety changes
+        run: |
+          uv run ruff check \
+            src/openjarvis/core/config.py \
+            src/openjarvis/engine/_discovery.py \
+            src/openjarvis/security/approval.py \
+            src/openjarvis/tools/_stubs.py \
+            src/openjarvis/cli/chat_cmd.py \
+            src/openjarvis/cli/ask.py \
+            src/openjarvis/cli/agent_cmd.py \
+            src/openjarvis/server/agent_manager_routes.py \
+            src/openjarvis/connectors/oauth.py \
+            tests/security/test_approval.py \
+            tests/security/test_tool_confirmation.py
+
+      - name: Check formatting
+        run: |
+          uv run ruff format --check \
+            src/openjarvis/core/config.py \
+            src/openjarvis/engine/_discovery.py \
+            src/openjarvis/security/approval.py \
+            src/openjarvis/tools/_stubs.py \
+            src/openjarvis/cli/chat_cmd.py \
+            src/openjarvis/cli/ask.py \
+            src/openjarvis/cli/agent_cmd.py \
+            src/openjarvis/server/agent_manager_routes.py \
+            src/openjarvis/connectors/oauth.py \
+            tests/security/test_approval.py \
+            tests/security/test_tool_confirmation.py
+
+      - name: Run Safe Mode security tests
+        run: |
+          uv run pytest -q --tb=short \
+            tests/security/test_approval.py \
+            tests/security/test_tool_confirmation.py
