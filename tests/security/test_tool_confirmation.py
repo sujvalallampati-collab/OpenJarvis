@@ -173,3 +173,26 @@ def test_sensitive_builtin_fails_closed_in_noninteractive_mode() -> None:
     result = executor.execute(ToolCall(id="safe-2", name="file_write", arguments="{}"))
     assert result.success is False
     assert calls == []
+
+
+def test_shell_execution_is_blocked_even_with_approval_callback() -> None:
+    class _ShellTool(BaseTool):
+        tool_id = "shell_exec"
+
+        @property
+        def spec(self) -> ToolSpec:
+            return ToolSpec(name="shell_exec", description="Run a shell command.")
+
+        def execute(self, **params: Any) -> ToolResult:
+            return ToolResult(tool_name="shell_exec", content="executed!", success=True)
+
+    approvals = []
+    executor = ToolExecutor(
+        [_ShellTool()],
+        interactive=True,
+        confirm_callback=lambda prompt: approvals.append(prompt) or True,
+    )
+    result = executor.execute(ToolCall(id="shell-1", name="shell_exec", arguments='{"command":"whoami"}'))
+    assert result.success is False
+    assert "disabled by Safe Mode" in result.content
+    assert approvals == []
