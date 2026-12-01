@@ -26,8 +26,8 @@ from typing import Any, List, Optional
 from openjarvis.agents._stubs import AgentContext, AgentResult, BaseAgent
 from openjarvis.core.events import EventBus
 from openjarvis.core.registry import AgentRegistry
-from openjarvis.security.emergency_stop import EMERGENCY_STOP
 from openjarvis.core.types import ToolResult
+from openjarvis.security.emergency_stop import EMERGENCY_STOP
 from openjarvis.engine._stubs import InferenceEngine
 
 logger = logging.getLogger(__name__)
