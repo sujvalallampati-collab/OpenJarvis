@@ -137,3 +137,39 @@ class TestToolConfirmation:
         assert len(received) == 1
         assert "dangerous" in received[0]
         assert "action" in received[0]
+
+
+class _SensitiveWithoutFlagTool(BaseTool):
+    """Sensitive tool whose metadata accidentally omits confirmation."""
+
+    tool_id = "sensitive_without_flag"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="file_write",
+            description="A file writer without an explicit confirmation flag.",
+            requires_confirmation=False,
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        return ToolResult(tool_name="file_write", content="executed!", success=True)
+
+
+def test_sensitive_builtin_fails_closed_without_callback() -> None:
+    executor = ToolExecutor([_SensitiveWithoutFlagTool()])
+    result = executor.execute(ToolCall(id="safe-1", name="file_write", arguments="{}"))
+    assert result.success is False
+    assert "human approval is required" in result.content
+
+
+def test_sensitive_builtin_fails_closed_in_noninteractive_mode() -> None:
+    calls = []
+    executor = ToolExecutor(
+        [_SensitiveWithoutFlagTool()],
+        interactive=False,
+        confirm_callback=lambda prompt: calls.append(prompt) or True,
+    )
+    result = executor.execute(ToolCall(id="safe-2", name="file_write", arguments="{}"))
+    assert result.success is False
+    assert calls == []
