@@ -207,6 +207,9 @@ class TestGetEngine:
 
         cfg = JarvisConfig()
         cfg.engine.default = "bad-local"
+        # This test exercises generic cross-boundary fallback behavior. Safe
+        # Mode intentionally refuses that fallback.
+        cfg.safe_mode.enabled = False
 
         def _make(k, c):  # noqa: ANN001
             if k == "bad-local":
