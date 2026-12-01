@@ -202,3 +202,93 @@ def test_shell_execution_is_blocked_even_with_approval_callback() -> None:
     assert result.success is False
     assert "disabled by Safe Mode" in result.content
     assert approvals == []
+
+
+def test_gmail_changes_are_blocked_even_with_approval_callback() -> None:
+    class _GmailSendTool(BaseTool):
+        tool_id = "gmail_send"
+
+        @property
+        def spec(self) -> ToolSpec:
+            return ToolSpec(name="gmail_send", description="Send an email.")
+
+        def execute(self, **params: Any) -> ToolResult:
+            return ToolResult(tool_name="gmail_send", content="sent", success=True)
+
+    approvals = []
+    executor = ToolExecutor(
+        [_GmailSendTool()],
+        interactive=True,
+        confirm_callback=lambda prompt: approvals.append(prompt) or True,
+    )
+    result = executor.execute(
+        ToolCall(
+            id="gmail-send-1",
+            name="gmail_send",
+            arguments='{"to":"person@example.com","subject":"Hi"}',
+        )
+    )
+    assert result.success is False
+    assert "disabled by Safe Mode" in result.content
+    assert approvals == []
+
+
+def test_administrator_capability_is_blocked_even_with_approval_callback() -> None:
+    class _AdminTool(BaseTool):
+        tool_id = "admin_action"
+
+        @property
+        def spec(self) -> ToolSpec:
+            return ToolSpec(
+                name="admin_action",
+                description="Perform an administrator action.",
+                required_capabilities=["system:admin"],
+            )
+
+        def execute(self, **params: Any) -> ToolResult:
+            return ToolResult(tool_name="admin_action", content="done", success=True)
+
+    approvals = []
+    executor = ToolExecutor(
+        [_AdminTool()],
+        interactive=True,
+        confirm_callback=lambda prompt: approvals.append(prompt) or True,
+    )
+    result = executor.execute(
+        ToolCall(id="admin-1", name="admin_action", arguments="{}")
+    )
+    assert result.success is False
+    assert "disabled by Safe Mode" in result.content
+    assert approvals == []
+
+
+def test_arbitrary_code_capability_is_blocked_even_with_approval_callback() -> None:
+    class _CodeTool(BaseTool):
+        tool_id = "custom_code_runner"
+
+        @property
+        def spec(self) -> ToolSpec:
+            return ToolSpec(
+                name="custom_code_runner",
+                description="Execute arbitrary code.",
+                required_capabilities=["code:execute"],
+            )
+
+        def execute(self, **params: Any) -> ToolResult:
+            return ToolResult(
+                tool_name="custom_code_runner", content="done", success=True
+            )
+
+    approvals = []
+    executor = ToolExecutor(
+        [_CodeTool()],
+        interactive=True,
+        confirm_callback=lambda prompt: approvals.append(prompt) or True,
+    )
+    result = executor.execute(
+        ToolCall(id="code-1", name="custom_code_runner", arguments="{}")
+    )
+    assert result.success is False
+    assert "disabled by Safe Mode" in result.content
+    assert approvals == []
+

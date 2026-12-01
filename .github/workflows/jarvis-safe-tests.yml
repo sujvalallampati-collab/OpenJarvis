@@ -19,7 +19,7 @@ concurrency:
 jobs:
   safe-mode:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -43,6 +43,7 @@ jobs:
             src/openjarvis/core/config.py \
             src/openjarvis/engine/_discovery.py \
             src/openjarvis/security/approval.py \
+            src/openjarvis/tools/file_write.py \
             src/openjarvis/tools/_stubs.py \
             src/openjarvis/cli/chat_cmd.py \
             src/openjarvis/cli/ask.py \
@@ -50,7 +51,8 @@ jobs:
             src/openjarvis/server/agent_manager_routes.py \
             src/openjarvis/connectors/oauth.py \
             tests/security/test_approval.py \
-            tests/security/test_tool_confirmation.py
+            tests/security/test_tool_confirmation.py \
+            tests/tools/test_file_write.py
 
       - name: Check formatting
         run: |
@@ -58,6 +60,7 @@ jobs:
             src/openjarvis/core/config.py \
             src/openjarvis/engine/_discovery.py \
             src/openjarvis/security/approval.py \
+            src/openjarvis/tools/file_write.py \
             src/openjarvis/tools/_stubs.py \
             src/openjarvis/cli/chat_cmd.py \
             src/openjarvis/cli/ask.py \
@@ -65,10 +68,15 @@ jobs:
             src/openjarvis/server/agent_manager_routes.py \
             src/openjarvis/connectors/oauth.py \
             tests/security/test_approval.py \
-            tests/security/test_tool_confirmation.py
+            tests/security/test_tool_confirmation.py \
+            tests/tools/test_file_write.py
 
       - name: Run Safe Mode security tests
         run: |
           uv run pytest -q --tb=short \
             tests/security/test_approval.py \
-            tests/security/test_tool_confirmation.py
+            tests/security/test_tool_confirmation.py \
+            tests/tools/test_file_write.py \
+            tests/engine/test_discovery.py \
+            tests/core/test_config.py
+

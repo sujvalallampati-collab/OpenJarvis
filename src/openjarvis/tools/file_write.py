@@ -124,6 +124,19 @@ class FileWriteTool(BaseTool):
                 success=False,
             )
 
+        # Safe Mode never overwrites an existing file, even after approval.
+        # Appending remains available through the separately confirmed tool
+        # call; a user who needs replacement can make that change themselves.
+        if mode == "write" and path.exists():
+            return ToolResult(
+                tool_name="file_write",
+                content=(
+                    f"Access denied: refusing to overwrite existing file "
+                    f"{file_path!r} in Safe Mode."
+                ),
+                success=False,
+            )
+
         # Check content size before writing
         content_bytes = content.encode("utf-8")
         if len(content_bytes) > _MAX_SIZE_BYTES:
@@ -211,3 +224,4 @@ class FileWriteTool(BaseTool):
 
 
 __all__ = ["FileWriteTool"]
+

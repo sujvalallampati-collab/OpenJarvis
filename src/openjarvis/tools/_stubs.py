@@ -440,16 +440,27 @@ class ToolExecutor:
             "db_query",
             "docker_shell_exec",
             "execute_pending_actions",
+            "gmail_forward",
+            "gmail_modify",
+            "gmail_reply",
+            "gmail_send",
+            "gmail_trash",
+            "repl",
+            "rlm_repl",
             "schedule_task",
             "shell_exec",
         }
-        if tool_call.name in blocked_names:
+        blocked_capabilities = {"code:execute", "system:admin"}
+        if tool_call.name in blocked_names or any(
+            (cap.value if hasattr(cap, "value") else cap) in blocked_capabilities
+            for cap in required_capabilities
+        ):
             return ToolResult(
                 tool_name=tool_call.name,
                 content=(
                     f"Tool '{tool_call.name}' is disabled by Safe Mode. "
-                    "Code execution and autonomous/background execution are "
-                    "not available in this profile."
+                    "Code execution, administrator actions, Gmail changes, and "
+                    "autonomous/background execution are not available in this profile."
                 ),
                 success=False,
             )
@@ -740,3 +751,4 @@ def build_tool_descriptions(
 
 
 __all__ = ["BaseTool", "ToolExecutor", "ToolSpec", "build_tool_descriptions"]
+

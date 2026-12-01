@@ -145,13 +145,14 @@ class TestFileWriteTool:
         assert f.exists()
         assert f.read_text(encoding="utf-8") == "brand new"
 
-    def test_overwrite_existing_file(self, tmp_path):
+    def test_overwrite_existing_file_is_blocked(self, tmp_path):
         f = tmp_path / "existing.txt"
         f.write_text("old content", encoding="utf-8")
         tool = FileWriteTool()
         result = tool.execute(path=str(f), content="new content")
-        assert result.success is True
-        assert f.read_text(encoding="utf-8") == "new content"
+        assert result.success is False
+        assert "refusing to overwrite" in result.content
+        assert f.read_text(encoding="utf-8") == "old content"
 
     def test_invalid_mode(self, tmp_path):
         f = tmp_path / "test.txt"
@@ -163,3 +164,4 @@ class TestFileWriteTool:
         )
         assert result.success is False
         assert "Invalid mode" in result.content
+
