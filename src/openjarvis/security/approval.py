@@ -7,12 +7,11 @@ execution fails closed.
 
 from __future__ import annotations
 
+import collections.abc
 import hmac
 import re
 import secrets
 import sys
-
-from collections.abc import Callable
 
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
@@ -21,8 +20,8 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 def two_step_console_confirmation(
     prompt: str,
     *,
-    input_fn: Callable[[str], str] | None = None,
-    output_fn: Callable[[str], object] | None = None,
+    input_fn: collections.abc.Callable[[str], str] | None = None,
+    output_fn: collections.abc.Callable[[str], object] | None = None,
 ) -> bool:
     """Require a second, distinct human command for one exact action.
 
