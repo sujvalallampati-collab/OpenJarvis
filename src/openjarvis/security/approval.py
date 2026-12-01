@@ -7,11 +7,11 @@ execution fails closed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import hmac
 import re
 import secrets
 import sys
-from collections.abc import Callable
 
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
