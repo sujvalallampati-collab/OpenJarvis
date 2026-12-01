@@ -32,28 +32,37 @@ def test_exact_second_command_approves() -> None:
 
 def test_plain_yes_does_not_approve() -> None:
     inputs = iter(["yes"])
-    assert two_step_console_confirmation(
-        "open application",
-        input_fn=lambda _prompt: next(inputs),
-        output_fn=lambda _message: None,
-    ) is False
+    assert (
+        two_step_console_confirmation(
+            "open application",
+            input_fn=lambda _prompt: next(inputs),
+            output_fn=lambda _message: None,
+        )
+        is False
+    )
 
 
 def test_wrong_or_stale_challenge_does_not_approve() -> None:
     inputs = iter(["APPROVE 000000"])
-    assert two_step_console_confirmation(
-        "delete file",
-        input_fn=lambda _prompt: next(inputs),
-        output_fn=lambda _message: None,
-    ) is False
+    assert (
+        two_step_console_confirmation(
+            "delete file",
+            input_fn=lambda _prompt: next(inputs),
+            output_fn=lambda _message: None,
+        )
+        is False
+    )
 
 
 def test_eof_cancels_action() -> None:
     def eof(_prompt: str) -> str:
         raise EOFError
 
-    assert two_step_console_confirmation(
-        "send email",
-        input_fn=eof,
-        output_fn=lambda _message: None,
-    ) is False
+    assert (
+        two_step_console_confirmation(
+            "send email",
+            input_fn=eof,
+            output_fn=lambda _message: None,
+        )
+        is False
+    )

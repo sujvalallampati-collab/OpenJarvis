@@ -291,4 +291,3 @@ def test_arbitrary_code_capability_is_blocked_even_with_approval_callback() -> N
     assert result.success is False
     assert "disabled by Safe Mode" in result.content
     assert approvals == []
-

@@ -164,4 +164,3 @@ class TestFileWriteTool:
         )
         assert result.success is False
         assert "Invalid mode" in result.content
-

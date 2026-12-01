@@ -28,6 +28,7 @@ def _safe_mode_allows_engine(engine: InferenceEngine) -> bool:
         return False
     return hostname in {"localhost", "127.0.0.1", "::1"}
 
+
 # Map registry keys to config host attribute (None = no host arg)
 _HOST_MAP: Dict[str, str | None] = {
     "ollama": "ollama_host",
@@ -151,8 +152,7 @@ def discover_engines(config: JarvisConfig) -> List[Tuple[str, InferenceEngine]]:
     keys = list(EngineRegistry.keys())
     safe_mode = getattr(config, "safe_mode", None)
     local_only = bool(
-        getattr(safe_mode, "enabled", False)
-        and getattr(safe_mode, "local_only", False)
+        getattr(safe_mode, "enabled", False) and getattr(safe_mode, "local_only", False)
     )
 
     def _probe(key: str) -> Tuple[str, InferenceEngine] | None:

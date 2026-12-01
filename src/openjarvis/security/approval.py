@@ -56,4 +56,3 @@ def two_step_console_confirmation(
 
 
 __all__ = ["two_step_console_confirmation"]
-
