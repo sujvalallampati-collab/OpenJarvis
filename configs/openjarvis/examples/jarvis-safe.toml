@@ -2,9 +2,8 @@
 # Copy to ~/.openjarvis/config.toml. This preset intentionally starts with
 # chat and read-only/retrieval tools only. Do not add API keys or MCP servers.
 #
-# IMPORTANT: This preset selects Ollama, but the application still needs a
-# code-level local-engine allowlist before it can guarantee no cloud fallback.
-# Do not connect accounts or enable state-changing tools until that work lands.
+# Safe Mode now rejects cloud engines in the shared engine-selection path.
+# Keep this preset as the starting point; do not add paid providers or API keys.
 
 [safe_mode]
 enabled = true
