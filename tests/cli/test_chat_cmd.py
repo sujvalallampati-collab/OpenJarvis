@@ -689,7 +689,7 @@ class TestChatAgents:
         assert result.exit_code == 0
         assert "Confirm:" not in result.output
         assert "chat executed!" not in result.output
-        assert "code:execute" in result.output
+        assert "not available in this profile" in result.output
 
     def test_tool_agent_uses_configured_policy_rate_and_identity(self) -> None:
         from openjarvis.security import SecurityContext
