@@ -245,6 +245,44 @@ def test_shared_stop_terminates_registered_subprocess(tmp_path) -> None:
     controller.resume()
 
 
+def test_stop_in_another_process_signals_active_action_and_kills_child(
+    tmp_path,
+) -> None:
+    import subprocess
+    import sys
+    import threading
+
+    marker = tmp_path / "cross-process-stop.marker"
+    cli_controller = EmergencyStopController(marker)
+    server_controller = EmergencyStopController(marker)
+    entered = threading.Event()
+    finished = threading.Event()
+
+    def running_action() -> None:
+        with cli_controller.action("cross-process running action") as cancel_event:
+            entered.set()
+            assert cancel_event.wait(timeout=3)
+            finished.set()
+
+    worker = threading.Thread(target=running_action)
+    worker.start()
+    assert entered.wait(timeout=2)
+    process, _ = cli_controller.start_process(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        start_new_session=(__import__("os").name == "posix"),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    server_controller.stop("GUI requested stop")
+    worker.join(timeout=2)
+
+    assert finished.is_set()
+    assert process.wait(timeout=2) is not None
+    assert cli_controller.status()["stopped"] is True
+    cli_controller.resume()
+
+
 def test_tool_runner_cancels_queued_work_and_signals_active_work(tmp_path) -> None:
     import threading
     import time
