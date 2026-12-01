@@ -90,7 +90,9 @@ class TestChatCommand:
         assert result.exit_code == 0
         assert "/quit" in result.output
 
-    def test_stop_and_resume_commands_use_shared_emergency_state(self, tmp_path) -> None:
+    def test_stop_and_resume_commands_use_shared_emergency_state(
+        self, tmp_path
+    ) -> None:
         from openjarvis.security.emergency_stop import EMERGENCY_STOP
 
         EMERGENCY_STOP._state_path = tmp_path / "cli-stop.marker"
