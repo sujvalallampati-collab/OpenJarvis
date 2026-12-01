@@ -5,12 +5,28 @@ from __future__ import annotations
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Tuple
+from urllib.parse import urlparse
 
 from openjarvis.core.config import JarvisConfig
 from openjarvis.core.registry import EngineRegistry
 from openjarvis.engine._base import InferenceEngine
 
 logger = logging.getLogger(__name__)
+
+
+def _safe_mode_allows_engine(engine: InferenceEngine) -> bool:
+    """Allow only local engines and loopback-hosted inference endpoints."""
+    if bool(getattr(engine, "is_cloud", False)):
+        return False
+    host = getattr(engine, "_host", None) or getattr(engine, "host", None)
+    if not host:
+        # In-process engines do not expose a network endpoint.
+        return True
+    try:
+        hostname = urlparse(str(host)).hostname
+    except ValueError:
+        return False
+    return hostname in {"localhost", "127.0.0.1", "::1"}
 
 # Map registry keys to config host attribute (None = no host arg)
 _HOST_MAP: Dict[str, str | None] = {
@@ -145,7 +161,7 @@ def discover_engines(config: JarvisConfig) -> List[Tuple[str, InferenceEngine]]:
             if local_only and bool(getattr(engine_cls, "is_cloud", False)):
                 return None
             engine = _make_engine(key, config)
-            if local_only and bool(getattr(engine, "is_cloud", False)):
+            if local_only and not _safe_mode_allows_engine(engine):
                 return None
             if engine.health():
                 return (key, engine)
@@ -224,8 +240,8 @@ def get_engine(
                 logger.error("Safe Mode blocks cloud engine %r", engine_key)
                 return None
             engine = _make_engine(engine_key, config)
-            if local_only and bool(getattr(engine, "is_cloud", False)):
-                logger.error("Safe Mode blocks cloud engine %r", engine_key)
+            if local_only and not _safe_mode_allows_engine(engine):
+                logger.error("Safe Mode blocks non-local engine %r", engine_key)
                 return None
             if _usable(engine):
                 return (engine_key, engine)
@@ -249,8 +265,8 @@ def get_engine(
         try:
             engine = _make_engine(default_key, config)
             default_is_cloud = bool(getattr(engine, "is_cloud", default_is_cloud))
-            if local_only and default_is_cloud:
-                logger.error("Safe Mode blocks cloud default engine %r", default_key)
+            if local_only and not _safe_mode_allows_engine(engine):
+                logger.error("Safe Mode blocks non-local default engine %r", default_key)
                 return None
             if _usable(engine):
                 return (default_key, engine)
