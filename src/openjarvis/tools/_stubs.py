@@ -431,6 +431,29 @@ class ToolExecutor:
             "shell_exec",
             "execute_pending_actions",
         }
+        # These capabilities are intentionally unavailable in the starter
+        # Safe Mode profile, even with a confirmation callback. They can run
+        # arbitrary code or create autonomous/background execution.
+        blocked_names = {
+            "code_interpreter",
+            "code_interpreter_docker",
+            "db_query",
+            "docker_shell_exec",
+            "execute_pending_actions",
+            "schedule_task",
+            "shell_exec",
+        }
+        if tool_call.name in blocked_names:
+            return ToolResult(
+                tool_name=tool_call.name,
+                content=(
+                    f"Tool '{tool_call.name}' is disabled by Safe Mode. "
+                    "Code execution and autonomous/background execution are "
+                    "not available in this profile."
+                ),
+                success=False,
+            )
+
         sensitive_capabilities = {
             "file:write",
             "code:execute",
