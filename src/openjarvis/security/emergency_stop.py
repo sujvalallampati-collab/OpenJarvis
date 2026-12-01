@@ -11,6 +11,7 @@ import json
 import os
 import tempfile
 import threading
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -79,7 +80,7 @@ class EmergencyStopController:
         with self._lock:
             if self.is_stopped():
                 return None
-            token_id = f"{threading.get_ident()}:{id(threading.current_thread())}:{len(self._actions)}"
+            token_id = uuid.uuid4().hex
             self._actions[token_id] = (str(label)[:120], threading.Event())
             return token_id
 
@@ -147,18 +148,19 @@ class EmergencyStopController:
 
     def stop(self, reason: str = "Emergency stop requested") -> dict[str, Any]:
         with self._lock:
-            self._local_stopped = True
+            self._local_stopped = False
             self._reason = str(reason)[:200]
             try:
                 self._write_shared_stop(self._reason)
             except OSError as exc:
+                self._local_stopped = True
                 self._sharing_error = str(exc)[:200
-
 ]
             for _, event in self._actions.values():
                 event.set()
             callbacks = tuple(self._cancel_callbacks)
             processes = tuple(self._processes.values())
+            cooperative_requested = len(self._actions)
 
         cancelled = 0
         for callback in callbacks:
@@ -172,7 +174,7 @@ class EmergencyStopController:
             "reason": self.status()["reason"],
             "cancelled_queued_actions": cancelled,
             "running_actions_cancelled": False,
-            "cooperative_cancellations_requested": len(self._actions),
+            "cooperative_cancellations_requested": cooperative_requested,
             "subprocesses_terminated": terminated,
             "shared": not bool(self._sharing_error),
             "sharing_error": self._sharing_error,
@@ -199,7 +201,7 @@ class EmergencyStopController:
         with self._lock:
             shared_reason = self._shared_reason()
             stopped = self._local_stopped or shared_reason is not None
-            reason = self._reason or shared_reason or ""
+            reason = shared_reason or (self._reason if self._local_stopped else "")
             return {
                 "stopped": stopped,
                 "reason": reason,
