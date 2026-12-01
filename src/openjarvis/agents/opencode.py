@@ -26,6 +26,7 @@ from typing import Any, List, Optional
 from openjarvis.agents._stubs import AgentContext, AgentResult, BaseAgent
 from openjarvis.core.events import EventBus
 from openjarvis.core.registry import AgentRegistry
+from openjarvis.security.emergency_stop import EMERGENCY_STOP
 from openjarvis.core.types import ToolResult
 from openjarvis.engine._stubs import InferenceEngine
 
@@ -229,6 +230,7 @@ class OpenCodeAgent(BaseAgent):
         self._timeout = timeout
         self._opencode_bin = opencode_bin or shutil.which("opencode") or "opencode"
         self._proc: Optional[subprocess.Popen] = None
+        self._stop_process_id: Optional[str] = None
         self._base: str = ""
         self._config_dir: Optional[str] = None
 
@@ -294,7 +296,7 @@ class OpenCodeAgent(BaseAgent):
         # inherited value cannot override an explicitly supplied password.
         env["OPENCODE_PASSWORD"] = self._server_password
         env["OPENCODE_SERVER_PASSWORD"] = self._server_password
-        self._proc = subprocess.Popen(
+        self._proc, self._stop_process_id = EMERGENCY_STOP.start_process(
             [
                 self._opencode_bin,
                 "serve",
@@ -308,6 +310,7 @@ class OpenCodeAgent(BaseAgent):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            start_new_session=(os.name == "posix"),
         )
         # Parse the "listening on <url>" line from startup output.
         deadline = time.monotonic() + 60
@@ -358,6 +361,9 @@ class OpenCodeAgent(BaseAgent):
                 self._proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self._proc.kill()
+        if self._stop_process_id:
+            EMERGENCY_STOP.unregister_process(self._stop_process_id)
+            self._stop_process_id = None
         self._proc = None
         self._base = ""
         self._current_session_id = None
